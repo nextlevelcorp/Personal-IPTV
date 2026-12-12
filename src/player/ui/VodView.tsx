@@ -5,6 +5,7 @@ import type { Playable } from '../../lib/types';
 import { fmtTime, resumeAt, saveProgress } from '../../lib/progress';
 import { focusFirst } from '../../lib/spatialNav';
 import { useBack } from '../../lib/useBack';
+import { usePrefs } from '../../lib/prefs';
 import { OnDemandView } from './OnDemandView';
 import { knownUnsupported } from './messages';
 
@@ -26,6 +27,7 @@ interface Props {
 
 export function VodView({ ctrl, item, startAt, next, onNext, onClose, onFullscreen, onPip }: Props) {
   const [dismissed, setDismissed] = useState(false);
+  const autoplay = usePrefs().autoplayNext;
   const from = useMemo(() => (startAt != null ? startAt : resumeAt(item.key)), [item.key, startAt]);
   const source: PlaybackSource = useMemo(
     () => ({ id: item.key, kind: 'vod', url: item.url, startAt: from }),
@@ -53,10 +55,10 @@ export function VodView({ ctrl, item, startAt, next, onNext, onClose, onFullscre
       overlay={(snap) => {
         const remaining = snap.duration - snap.position;
         if (snap.status === 'ended') {
-          if (next && onNext && !dismissed) return <AutoNext onNext={onNext} />;
-          return <EndCard onReplay={() => ctrl.play()} onClose={onClose} />;
+          if (next && onNext && !dismissed && autoplay) return <AutoNext onNext={onNext} />;
+          return <EndCard onReplay={() => ctrl.play()} onNext={next && onNext ? onNext : undefined} onClose={onClose} />;
         }
-        if (next && onNext && !dismissed && snap.duration > 60 && remaining > 0 && remaining <= UP_NEXT_LEAD) {
+        if (next && onNext && !dismissed && autoplay && snap.duration > 60 && remaining > 0 && remaining <= UP_NEXT_LEAD) {
           return (
             <div className="up-next" data-nav-scope>
               <p className="muted small">Sonraki bölüm {Math.ceil(remaining)} sn içinde</p>
@@ -85,7 +87,7 @@ function AutoNext({ onNext }: { onNext: () => void }) {
   return null;
 }
 
-function EndCard({ onReplay, onClose }: { onReplay: () => void; onClose: () => void }) {
+function EndCard({ onReplay, onNext, onClose }: { onReplay: () => void; onNext?: () => void; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     window.setTimeout(() => focusFirst(ref.current), 0);
@@ -94,7 +96,8 @@ function EndCard({ onReplay, onClose }: { onReplay: () => void; onClose: () => v
     <div className="player-error" data-nav-scope ref={ref}>
       <p>Bitti</p>
       <div className="error-actions">
-        <button className="pill solid" data-nav data-nav-default onClick={onReplay}>Tekrar izle</button>
+        {onNext && <button className="pill solid" data-nav data-nav-default onClick={onNext}>Sonraki bölüm</button>}
+        <button className={'pill' + (onNext ? '' : ' solid')} data-nav data-nav-default={!onNext || undefined} onClick={onReplay}>Tekrar izle</button>
         <button className="pill" data-nav onClick={onClose}>Kapat</button>
       </div>
     </div>

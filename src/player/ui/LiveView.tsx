@@ -10,7 +10,8 @@ import { digitOf, focusDefault, revealProps, useAutoHide, useKeys, useNow, useSn
 import { cachedEpg, dayLabel, hasEpg, hm, loadEpg, nowIndex } from './epg';
 import { ErrorCard, SettingsSheet, SleepBadge, SleepWarning, StatusLayer, Timeline, type ErrorAction, type SheetPage } from './Panels';
 import { GestureLayer } from './Gestures';
-import { DownIcon, GearIcon, GuideIcon, PauseIcon, PlayIcon, StopIcon, UpIcon } from './icons';
+import { BackIcon, DownIcon, GearIcon, GuideIcon, PauseIcon, PlayIcon, StarIcon, StopIcon, UpIcon } from './icons';
+import { isFavChannel, toggleFavChannel, useLibrary } from '../../lib/library';
 import { fmtTime } from '../../lib/progress';
 
 // A. Live TV screen (docs/player/PLAYER_SPEC.md §A).
@@ -38,6 +39,8 @@ function liveSource(c: Channel): PlaybackSource {
 
 export function LiveView({ ctrl, account, channel, channels, onChannel, onCatchup, onClose, onFullscreen }: Props) {
   const snap = useSnapshot(ctrl);
+  useLibrary();
+  const fav = isFavChannel(channel.id);
   const root = useRef<HTMLDivElement>(null);
   const [sheet, setSheet] = useState<SheetPage | null>(null);
   const [guide, setGuide] = useState(false);
@@ -161,6 +164,10 @@ export function LiveView({ ctrl, account, channel, channels, onChannel, onCatchu
       case Keys.STOP:
         onClose();
         return true;
+      case Keys.RED:
+        toggleFavChannel(channel.id);
+        ui.show();
+        return true;
       case Keys.GREEN:
         if (guide) setGuide(false);
         else openGuide();
@@ -243,6 +250,7 @@ export function LiveView({ ctrl, account, channel, channels, onChannel, onCatchu
       )}
 
       <div className="player-top">
+        <button className="icon-btn glass" data-nav onClick={onClose} aria-label="Menüye dön"><BackIcon /></button>
         <span className={'badge live-badge' + (behind ? ' behind' : '')}>CANLI</span>
         <div className="top-right">
           <SleepBadge snap={snap} />
@@ -294,9 +302,11 @@ export function LiveView({ ctrl, account, channel, channels, onChannel, onCatchu
           {guideAvailable && (
             <button className="pill" data-nav onClick={openGuide}><GuideIcon /> Yayın akışı</button>
           )}
+          <button className={'ctl' + (fav ? ' on' : '')} data-nav onClick={() => toggleFavChannel(channel.id)}
+            aria-pressed={fav} aria-label={fav ? 'Favorilerden çıkar' : 'Favorilere ekle'}><StarIcon on={fav} /></button>
           <button className="ctl" data-nav onClick={() => setSheet('root')} aria-label="Ayarlar"><GearIcon /></button>
         </div>
-        <p className="hint tv-only">▲▼ kanal · ◀▶ yayın akışı · rakamlarla kanal no · 0 önceki kanal</p>
+        <p className="hint tv-only">▲▼ kanal · ◀▶ yayın akışı · rakamlarla kanal no · 0 önceki kanal · kırmızı favori</p>
       </div>
 
       {guide && (

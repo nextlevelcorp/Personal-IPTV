@@ -1,4 +1,5 @@
 import type { Playable } from './types';
+import { redactUrl } from './url';
 
 // Watch progress for movies and episodes, kept only on this device.
 // Used for "continue where you left off" and progress bars on posters/episodes.
@@ -19,6 +20,16 @@ function all(): Record<string, Progress> {
   if (!cache) {
     try {
       cache = JSON.parse(localStorage.getItem(KEY) || '{}');
+      // Older versions stored the stream URL (with credentials) here: drop it.
+      let dirty = false;
+      for (const k of Object.keys(cache!)) {
+        const it = cache![k].item;
+        if (it && it.url && redactUrl(it.url) !== it.url) {
+          cache![k].item = { ...it, url: '' };
+          dirty = true;
+        }
+      }
+      if (dirty) localStorage.setItem(KEY, JSON.stringify(cache));
     } catch {
       cache = {};
     }
@@ -60,7 +71,9 @@ export function resumeAt(key: string): number {
 
 export function saveProgress(item: Playable, pos: number, dur: number) {
   if (item.kind === 'live' || !isFinite(dur) || dur <= 0) return;
-  all()[item.key] = { key: item.key, pos, dur, at: Date.now(), item };
+  // Never persist a URL that carries credentials; `ref` rebuilds it at play time.
+  const safe: Playable = redactUrl(item.url) === item.url ? item : { ...item, url: '' };
+  all()[item.key] = { key: item.key, pos, dur, at: Date.now(), item: safe };
   persist();
 }
 
@@ -84,4 +97,14 @@ export function fmtTime(sec: number): string {
   const s = Math.floor(sec % 60);
   const mm = h ? String(m).padStart(2, '0') : String(m);
   return (h ? h + ':' : '') + mm + ':' + String(s).padStart(2, '0');
+}
+
+/** Forget all watch history on this device. */
+export function clearAllProgress() {
+  cache = {};
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    /* ignore */
+  }
 }

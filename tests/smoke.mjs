@@ -69,6 +69,14 @@ try {
   await tv.fill('input[type=password]', 'secret');
   await tv.check('input[name=remember]'); // TV only, opt-in
   await tv.click('button[type=submit]');
+  // Opens on the home screen with the main menu
+  await tv.waitForSelector('.home-screen');
+  check((await tv.locator('.navbar .nav-tab').count()) === 6, 'main menu has 6 sections');
+  await tv.waitForSelector('.shelf >> text=Yeni eklenen filmler');
+  check(await tv.isVisible('.welcome'), 'first start shows the welcome card');
+  check((await tv.textContent('.navbar-clock')).includes(':'), 'menu shows the clock');
+  await tv.screenshot({ path: shots + 'tv-home-screen.png' });
+  await tv.click('[data-section=live]');
   await tv.waitForSelector('.channel');
   check((await tv.locator('.category').count()) === 4, 'categories listed (all + 3)');
   check((await tv.locator('.channel').count()) === 60, 'first page of 60 channels rendered');
@@ -84,6 +92,18 @@ try {
   check(/channel/.test(focused), 'arrow keys move focus from categories into channels (' + focused + ')');
   await tv.waitForTimeout(400);
   await tv.screenshot({ path: shots + 'tv-home.png' });
+
+  // Red key adds the focused channel to favourites
+  const red = (sel) => tv.evaluate((s) => {
+    const el = s ? document.querySelector(s) : document.activeElement;
+    const e = new KeyboardEvent('keydown', { bubbles: true, cancelable: true });
+    Object.defineProperty(e, 'keyCode', { get: () => 403 });
+    el.dispatchEvent(e);
+  }, sel);
+  await tv.locator('.channel').nth(1).focus();
+  await red();
+  await tv.waitForSelector('.channel .fav-mark');
+  check(await tv.isVisible('.category >> text=Favoriler'), 'red key adds a favourite channel and a Favoriler category');
 
   // open the player on a focused channel with Enter
   await tv.locator('.channel').nth(2).focus();
@@ -121,15 +141,22 @@ try {
   await tv.click('.live-pill');
   await tv.waitForSelector('.player.live');
   check(true, '"Canlıya geç" returns to the live channel');
+  check((await tv.locator('.player-top [aria-label="Menüye dön"]').count()) === 1, 'live player has a back-to-menu button');
   await tv.keyboard.press('Escape'); // error state: back closes the player
   await tv.waitForSelector('.player', { state: 'detached' });
   check(true, 'back closes the player');
+  // back again: from a section to the home screen, which now lists the channels
+  await tv.keyboard.press('Escape');
+  await tv.waitForSelector('.home-screen');
+  await tv.waitForSelector('.shelf >> text=Son izlenen kanallar');
+  check(await tv.isVisible('.shelf >> text=Favori kanallar'), 'home lists favourite and recently watched channels');
+  await tv.screenshot({ path: shots + 'tv-home-personal.png' });
   check(errors.length === 0, 'no page errors on TV ' + errors.join(' | '));
 
   // credentials survive a reload (remembered on this device only)
   await tv.reload();
-  await tv.waitForSelector('.channel');
-  check(true, 'saved login restores the channel list after reload');
+  await tv.waitForSelector('.home-screen .channel-tile');
+  check(true, 'saved login restores the home screen after reload');
 
   // ---- Movies: browse, detail, player, resume ----
   await tv.click('[data-section=movies]');
@@ -205,7 +232,56 @@ try {
   await tv.evaluate(() => document.querySelector('video').pause());
   await tv.keyboard.press('Escape');
   await tv.waitForSelector('.vod', { state: 'detached' });
-  check(errors.length === 0, 'no page errors in movies/series ' + errors.join(' | '));
+  await tv.keyboard.press('Escape'); // close the series page
+  await tv.waitForSelector('.detail', { state: 'detached' });
+
+  // ---- Favourite film, continue watching from home ----
+  await tv.click('[data-section=movies]');
+  await tv.click('.poster-card >> nth=3');
+  await tv.click('.detail .fav-pill');
+  await tv.waitForSelector('.detail .fav-pill.on');
+  await tv.keyboard.press('Escape');
+  await tv.waitForSelector('.poster-card .poster-fav');
+  check(true, 'a film can be added to favourites from its page');
+  await tv.click('[data-section=home]');
+  await tv.waitForSelector('.shelf >> text=İzlemeye devam et');
+  check(await tv.isVisible('.shelf >> text=Favori filmler'), 'home shows continue watching and favourite films');
+  await tv.screenshot({ path: shots + 'tv-home-full.png' });
+  await tv.click('.resume-card >> nth=0');
+  await tv.waitForFunction(() => { const v = document.querySelector('video'); return v && v.currentTime > 0.5; }, null, { timeout: 15000 });
+  check(true, 'continue watching starts playback from home');
+  await tv.evaluate(() => document.querySelector('video').pause());
+  await tv.keyboard.press('Escape');
+  await tv.waitForSelector('.vod', { state: 'detached' });
+
+  // ---- Search ----
+  await tv.click('[data-section=search]');
+  await tv.fill('.search-box input', 'cocuk');
+  await tv.waitForSelector('.search-group >> text=Kanallar');
+  check((await tv.textContent('.search-channels')).includes('Çocuk Dünyası'), 'search finds "Çocuk" when typing "cocuk"');
+  await tv.fill('.search-box input', 'ornek');
+  await tv.waitForSelector('.search-group >> text=Diziler');
+  check(true, 'search finds series');
+  await tv.screenshot({ path: shots + 'tv-search.png' });
+
+  // ---- Settings ----
+  await tv.click('[data-section=settings]');
+  await tv.waitForSelector('.settings-page');
+  const st = await tv.textContent('.settings-page');
+  check(!st.includes('127.0.0.1') && !st.includes('secret') && st.includes('te•••'), 'settings mask server and user name');
+  await tv.click('.settings-row >> text=Sonraki bölümü otomatik oynat');
+  check((await tv.getAttribute('[role=switch]', 'aria-checked')) === 'false', 'autoplay switch toggles');
+  await tv.click('.choice button >> text=15 sn');
+  check(await tv.evaluate(() => JSON.parse(localStorage.getItem('ptv.prefs.v1')).seekInterval === 15), 'seek interval saved');
+  await tv.click('.settings-row >> text=PIN belirle');
+  for (const k of '1234') await tv.keyboard.press(k);
+  await tv.waitForSelector('.pin-sheet >> text=tekrar');
+  for (const k of '1234') await tv.keyboard.press(k);
+  await tv.waitForSelector('.pin-sheet', { state: 'detached' });
+  check(await tv.isVisible('.settings-row >> text=Kilitli'), 'parental PIN can be set with number keys');
+  check(!(await tv.evaluate(() => localStorage.getItem('ptv.parental.v1'))).includes('1234'), 'PIN is not stored in clear text');
+  await tv.screenshot({ path: shots + 'tv-settings.png' });
+  check(errors.length === 0, 'no page errors in movies/series/home/search/settings ' + errors.join(' | '));
 
   // ---- Phone: touch controls in the player (Utku's iPhone report) ----
   // Skipped in legacy mode: webOS 4.x TVs have no touch screen.
@@ -217,7 +293,7 @@ try {
   await touch.fill('input[autocomplete=username]', 'test');
   await touch.fill('input[type=password]', 'secret');
   await touch.tap('button[type=submit]');
-  await touch.waitForSelector('.channel');
+  await touch.waitForSelector('.home-screen');
   await touch.tap('[data-section=movies]');
   await touch.waitForSelector('.poster-card');
   await touch.tap('.poster-card >> nth=1');
@@ -248,9 +324,20 @@ try {
   check((await phone.locator('input[name=remember]').count()) === 0, 'phone never offers to store credentials');
   await phone.screenshot({ path: shots + 'phone-login.png' });
   await phone.click('text=Hesap olmadan demo yayınlarla dene');
+  await phone.waitForSelector('.home-screen');
+  const bar = await phone.locator('.navbar').boundingBox();
+  check(bar && bar.y + bar.height >= 840, 'phone shows the tab bar at the bottom');
+  await phone.screenshot({ path: shots + 'phone-home-screen.png' });
+  await phone.click('[data-section=live]');
   await phone.waitForSelector('.channel');
   check((await phone.locator('.channel').count()) === 4, 'demo mode lists 4 test channels');
+  await phone.click('.star-btn >> nth=0');
+  await phone.waitForSelector('.star-btn.on');
+  check(true, 'phone: star button adds a favourite');
   await phone.screenshot({ path: shots + 'phone-home.png' });
+  await phone.click('[data-section=settings]');
+  await phone.waitForSelector('.settings-page');
+  await phone.screenshot({ path: shots + 'phone-settings.png', fullPage: true });
   await phone.click('[data-section=movies]');
   await phone.waitForSelector('.poster-card');
   check((await phone.locator('.poster-card').count()) === 3, 'demo mode lists 3 test films');
