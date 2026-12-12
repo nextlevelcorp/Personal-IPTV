@@ -207,6 +207,37 @@ try {
   await tv.waitForSelector('.vod', { state: 'detached' });
   check(errors.length === 0, 'no page errors in movies/series ' + errors.join(' | '));
 
+  // ---- Phone: touch controls in the player (Utku's iPhone report) ----
+  const touch = await newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+  await touch.goto('http://127.0.0.1:4173/');
+  await touch.waitForSelector('.login-card');
+  await touch.fill('input[type=url]', '127.0.0.1:8089');
+  await touch.fill('input[autocomplete=username]', 'test');
+  await touch.fill('input[type=password]', 'secret');
+  await touch.tap('button[type=submit]');
+  await touch.waitForSelector('.channel');
+  await touch.tap('[data-section=movies]');
+  await touch.waitForSelector('.poster-card');
+  await touch.tap('.poster-card >> nth=1');
+  await touch.waitForSelector('.detail .primary-pill');
+  await touch.tap('.detail .primary-pill');
+  await touch.waitForFunction(() => { const v = document.querySelector('video'); return v && v.currentTime > 0.5; }, null, { timeout: 15000 });
+  await touch.waitForFunction(() => !document.querySelector('.player-ui.show-ui'), null, { timeout: 8000 }); // auto-hide
+  await touch.tap('.gesture-layer', { position: { x: 195, y: 300 } });
+  await touch.waitForTimeout(700);
+  check(await touch.isVisible('.player-ui.show-ui'), 'a tap on the video shows the controls and they stay');
+  await touch.tap('.vod-controls .pill >> text=Hız');
+  await touch.waitForSelector('.menu', { timeout: 3000 });
+  check(true, 'controls can be tapped on the phone (speed menu opens)');
+  await touch.tap('.menu-item >> text=1.25x');
+  await touch.waitForTimeout(300);
+  check(await touch.isVisible('.player-ui.show-ui'), 'controls are still there after using a menu');
+  await touch.tap('.gesture-layer', { position: { x: 195, y: 300 } });
+  await touch.waitForTimeout(700);
+  check(!(await touch.isVisible('.player-ui.show-ui')), 'a second tap on the video hides the controls');
+  await touch.screenshot({ path: shots + 'phone-vod-player.png' });
+  check(errors.length === 0, 'no page errors on phone player ' + errors.join(' | '));
+
   // ---- Phone layout, demo mode ----
   const phone = await newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
   await phone.goto('http://127.0.0.1:4173/');
