@@ -208,6 +208,8 @@ try {
   check(errors.length === 0, 'no page errors in movies/series ' + errors.join(' | '));
 
   // ---- Phone: touch controls in the player (Utku's iPhone report) ----
+  // Skipped in legacy mode: webOS 4.x TVs have no touch screen.
+  if (!legacy) {
   const touch = await newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
   await touch.goto('http://127.0.0.1:4173/');
   await touch.waitForSelector('.login-card');
@@ -237,6 +239,7 @@ try {
   check(!(await touch.isVisible('.player-ui.show-ui')), 'a second tap on the video hides the controls');
   await touch.screenshot({ path: shots + 'phone-vod-player.png' });
   check(errors.length === 0, 'no page errors on phone player ' + errors.join(' | '));
+  }
 
   // ---- Phone layout, demo mode ----
   const phone = await newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
