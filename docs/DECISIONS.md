@@ -21,3 +21,28 @@ Reason: M3U playlist, Xtream API'nin sunduğu tüm metadata ve catch-up özellik
 Status: Proposed
 Decision: Player kontrolleri cihaz + stream capability'lerine göre gösterilir.
 Reason: Seek, subtitles, audio tracks, playback speed ve timeshift her akışta desteklenmez.
+
+## ADR-005: Single package, layered folders
+Status: Accepted (2026-12-12)
+Decision: ARCHITECTURE.md'deki paket sınırları şimdilik tek npm paketi içinde klasörlerle uygulanır:
+`src/providers` (iptv-xtream / iptv-m3u), `src/player/core` (player-core, React'siz), `src/player/adapters`
+(player-web + webOS), `src/player/ui` ve `src/screens` (ui/apps).
+Reason: Tek geliştirici ve tek kullanıcı; workspace kurulumu build ve webOS paketlemeyi karmaşıklaştırır.
+Revisit when: iPhone PWA ve webOS build'leri farklı bağımlılıklar gerektirirse.
+
+## ADR-006: Credential storage
+Status: Accepted (2026-12-12, önerilen seçenek; kullanıcı onayı bekleniyor)
+Decision: Giriş bilgileri yalnızca LG TV'de ve kullanıcı "Bu cihazda hatırla" kutusunu işaretlerse
+(varsayılan kapalı) cihazda saklanır. iPhone/tarayıcıda hiç saklanmaz; daha önce saklanmış olanlar
+açılışta silinir. GitHub Pages yapısı (`VITE_DEMO_ONLY=1`) giriş formunu hiç içermez.
+Reason: TV evde duran ve kumandayla yazmanın zor olduğu bir cihaz; telefon kaybolabilir ve tarayıcı
+depolaması güvenli kasa değildir (SECURITY.md).
+Trade-off: iPhone'da her açılışta giriş gerekir; iPhone için kalıcı çözüm 4. adımda ayrı ADR ile ele alınacak.
+
+## ADR-007: Player engine and platform adapters
+Status: Accepted (2026-12-12)
+Decision: `PlayerController` tek durum makinesidir ve UI'dan bağımsızdır. Platform `selectAdapter()` ile
+çalışma anında seçilir: webOS → WebOSAdapter, Apple → SafariAdapter (yerel HLS), MSE olan diğer
+tarayıcılar → HlsJsAdapter, diğerleri → NativeAdapter. Kontroller yalnızca çalışma anında tespit edilen
+kabiliyetler için çizilir (ADR-004). Ayrıntılar: `docs/player/PLAYER_SPEC.md`.
+Reason: Media kabiliyetleri cihaza ve yayına göre değişir; UI ile motorun ayrılması test edilebilirlik sağlar.

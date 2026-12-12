@@ -71,25 +71,37 @@ En kolay yol, komut yazmadan çalışan **webOS Dev Manager** programı.
 3. Kurulum bitince televizyonun uygulama listesinde **Personal TV** görünür.
 4. Uygulamayı aç, sağlayıcının verdiği **sunucu adresi, kullanıcı adı ve şifre** ile giriş yap.
 
-Kumanda ile kullanım:
+Girişte **Bu cihazda hatırla** kutusunu işaretlersen TV bir dahaki açılışta seni tekrar
+sormaz. İşaretlemezsen bilgiler kaydedilmez. Ayarlar'daki **Çıkış yap** hepsini siler.
+
+Canlı TV izlerken:
 
 | Tuş | Ne yapar |
 | --- | --- |
-| Yön tuşları | Kategoriler ve kanallar arasında gezinir |
-| OK | Kanalı açar, oynatırken duraklatır / devam ettirir |
-| Yukarı / Aşağı (oynatırken) | Önceki / sonraki kanal |
-| CH + / CH − | Önceki / sonraki kanal |
-| Geri | Önce bilgi çubuğunu gizler, sonra kanal listesine döner |
+| Yukarı / Aşağı, CH + / CH − | Önceki / sonraki kanal |
+| Rakam tuşları | Kanal numarasına gider (ör. 1, 2 → 12. kanal) |
+| 0 | Bir önceki izlediğin kanala döner |
+| Sol / Sağ veya Yeşil | Yayın akışı (mini EPG). Arşivi olan geçmiş programlar "↺ Arşiv" işaretlidir, OK ile izlenir |
+| OK | Kontrolleri açar |
+| Sarı | Teknik bilgi (çözünürlük, bit hızı, codec, tampon) |
+| Mavi | Ayarlar: altyazı, ses dili, uyku zamanlayıcısı |
+| Geri | Önce kontrolleri gizler, sonra kanal listesine döner |
 
-Film ve dizi izlerken:
+Film, dizi ve arşiv izlerken:
 
 | Tuş | Ne yapar |
 | --- | --- |
-| Sağ / Sol | 10 saniye ileri / geri (basılı tuttukça devam eder) |
+| Sağ / Sol | İleri / geri sarar. Art arda basınca hızlanır: 10 sn → 30 sn → 60 sn |
 | ⏩ / ⏪ | 30 saniye ileri / geri |
 | OK veya ▶︎⏸ | Oynat / duraklat |
-| Aşağı | Kontrolleri açar: hız, altyazı, ses dili, sonraki bölüm |
+| Yukarı / Aşağı | Kontrolleri açar: hız, altyazı, ses dili, sonraki bölüm |
+| Yeşil | Altyazı |
+| Sarı / Mavi | Teknik bilgi / ayarlar |
+| CH + / CH − (arşivde) | Önceki / sonraki program |
+| Kırmızı (arşivde) | Canlı yayına geçer |
 | Geri | Kontrolleri gizler, sonra çıkar. Kaldığın yer otomatik kaydedilir |
+
+Desteklenmeyen bir şey varsa (örneğin yayında altyazı yoksa) o düğme hiç görünmez.
 
 ---
 

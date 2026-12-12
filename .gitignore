@@ -6,3 +6,10 @@ build/
 .env.*
 tests/screenshots/
 tests/fixtures/
+# Real provider data must never be committed (docs/SECURITY.md)
+*.m3u
+*.m3u8
+*.xspf
+*credentials*
+*secret*
+*provider-export*

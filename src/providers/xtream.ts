@@ -1,8 +1,9 @@
-import { getJSON, getText } from './net';
+import { getJSON, getText } from '../lib/net';
 import type {
   AccountInfo, Catalog, Category, Channel, EpgEntry, Episode, LiveLibrary, MovieDetail, SeriesDetail, SeriesItem, VodItem,
-} from './types';
+} from '../lib/types';
 import { parseM3U } from './m3u';
+import { safeHttpUrl } from '../lib/url';
 
 export interface XtreamCreds {
   server: string;
@@ -86,6 +87,8 @@ interface XLiveStream {
   stream_icon?: string;
   epg_channel_id?: string | null;
   category_id?: string | number | null;
+  tv_archive?: number | string;
+  tv_archive_duration?: number | string;
 }
 
 export async function loadLive(c: XtreamCreds): Promise<LiveLibrary> {
@@ -104,12 +107,13 @@ export async function loadLive(c: XtreamCreds): Promise<LiveLibrary> {
     id: 'x' + s.stream_id,
     num: Number(s.num) || i + 1,
     name: (s.name || '').trim(),
-    logo: s.stream_icon || undefined,
+    logo: safeHttpUrl(s.stream_icon),
     categoryId: s.category_id != null ? String(s.category_id) : '',
     // HLS output plays natively on webOS and iOS, and via hls.js elsewhere.
     url: `${c.server}/live/${u}/${p}/${s.stream_id}.m3u8`,
     streamId: Number(s.stream_id),
     epgId: s.epg_channel_id || undefined,
+    archiveDays: Number(s.tv_archive) === 1 ? Number(s.tv_archive_duration) || 1 : 0,
   }));
   return { info, categories, channels };
 }
@@ -198,7 +202,7 @@ export async function loadMovies(c: XtreamCreds): Promise<Catalog<VodItem>> {
       id: 'v' + v.stream_id,
       streamId: Number(v.stream_id),
       name: (v.name || '').trim(),
-      poster: v.stream_icon || undefined,
+      poster: safeHttpUrl(v.stream_icon),
       categoryId: v.category_id != null ? String(v.category_id) : '',
       rating: num(v.rating),
       year: yearOf(v.year, v.name),
@@ -219,7 +223,7 @@ export async function loadSeries(c: XtreamCreds): Promise<Catalog<SeriesItem>> {
       id: 's' + s.series_id,
       seriesId: Number(s.series_id),
       name: (s.name || '').trim(),
-      poster: s.cover || undefined,
+      poster: safeHttpUrl(s.cover),
       categoryId: s.category_id != null ? String(s.category_id) : '',
       rating: num(s.rating),
       year: yearOf(s.year, s.releaseDate, s.release_date),
@@ -248,7 +252,7 @@ export async function movieDetail(c: XtreamCreds, streamId: number): Promise<Mov
     cast: i.cast || i.actors || undefined,
     director: i.director || undefined,
     durationSec: parseDuration(i),
-    backdrop: firstOf(i.backdrop_path),
+    backdrop: safeHttpUrl(firstOf(i.backdrop_path)),
     year: yearOf(i.releasedate, i.release_date),
   };
 }
@@ -277,7 +281,7 @@ export async function seriesDetail(c: XtreamCreds, seriesId: number): Promise<Se
         title: (e.title || '').trim(),
         ext: e.container_extension || 'mp4',
         plot: e.info?.plot || undefined,
-        still: e.info?.movie_image || undefined,
+        still: safeHttpUrl(e.info?.movie_image),
         durationSec: e.info ? parseDuration(e.info) : undefined,
       };
       if (!seasons.has(season)) seasons.set(season, []);
@@ -288,7 +292,7 @@ export async function seriesDetail(c: XtreamCreds, seriesId: number): Promise<Se
     plot: info.plot || undefined,
     genre: info.genre || undefined,
     cast: info.cast || undefined,
-    backdrop: firstOf(info.backdrop_path),
+    backdrop: safeHttpUrl(firstOf(info.backdrop_path)),
     seasons: [...seasons.entries()]
       .sort((a, b) => a[0] - b[0])
       .map(([season, episodes]) => ({
@@ -304,4 +308,55 @@ export function movieUrl(c: XtreamCreds, v: VodItem) {
 }
 export function episodeUrl(c: XtreamCreds, e: Episode) {
   return `${c.server}/series/${encodeURIComponent(c.username)}/${encodeURIComponent(c.password)}/${e.episodeId}.${e.ext}`;
+}
+
+// ---------------- Full EPG & catch-up ----------------
+
+interface XEpgFull {
+  epg_listings?: {
+    title: string;
+    description?: string;
+    start?: string;
+    end?: string;
+    start_timestamp: string | number;
+    stop_timestamp: string | number;
+    has_archive?: number | string;
+  }[];
+}
+
+/** All programmes the panel knows for a channel (usually past days + today + tomorrow). */
+export async function fullEpg(c: XtreamCreds, streamId: number): Promise<EpgEntry[]> {
+  const data = await getJSON<XEpgFull>(api(c, { action: 'get_simple_data_table', stream_id: String(streamId) }));
+  return (data && Array.isArray(data.epg_listings) ? data.epg_listings : [])
+    .map((e) => ({
+      title: b64(e.title),
+      description: e.description ? b64(e.description) : undefined,
+      start: new Date(Number(e.start_timestamp) * 1000),
+      end: new Date(Number(e.stop_timestamp) * 1000),
+      hasArchive: Number(e.has_archive) === 1,
+      startRaw: e.start,
+    }))
+    .filter((e) => isFinite(e.start.getTime()) && e.end > e.start)
+    .sort((a, b) => a.start.getTime() - b.start.getTime());
+}
+
+/** "2026-12-12 20:00:00" -> "2026-12-12:20-00" (the panel's own time zone is kept). */
+export function timeshiftStart(raw: string): string | null {
+  const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2})/.exec(raw || '');
+  return m ? `${m[1]}:${m[2]}-${m[3]}` : null;
+}
+
+/** Catch-up URL for a past programme, or null if the programme has no usable start time. */
+export function catchupUrl(c: XtreamCreds, streamId: number, p: EpgEntry, ext: 'ts' | 'm3u8' = 'ts'): string | null {
+  const start = p.startRaw ? timeshiftStart(p.startRaw) : null;
+  if (!start) return null;
+  const minutes = Math.max(1, Math.round((p.end.getTime() - p.start.getTime()) / 60000));
+  return `${c.server}/timeshift/${encodeURIComponent(c.username)}/${encodeURIComponent(c.password)}/${minutes}/${start}/${streamId}.${ext}`;
+}
+
+/** Whether a programme can be watched from the archive right now. */
+export function isArchived(p: EpgEntry, archiveDays: number, now = Date.now()): boolean {
+  if (!archiveDays || !p.hasArchive) return false;
+  if (p.end.getTime() > now) return false;
+  return now - p.start.getTime() <= archiveDays * 86400000;
 }

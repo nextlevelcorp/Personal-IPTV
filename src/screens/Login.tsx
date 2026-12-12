@@ -1,18 +1,21 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Account } from '../lib/storage';
-import { normalizeServer } from '../lib/xtream';
+import { normalizeServer } from '../providers/xtream';
 import { focusFirst } from '../lib/spatialNav';
 import { isHttpsPage, isWebOS } from '../lib/platform';
-import { getSettings } from '../lib/storage';
+import { canRememberCredentials, getSettings } from '../lib/storage';
+import { DEMO_ONLY } from '../lib/build';
 
 type Mode = 'xtream' | 'm3u';
 
-export function Login({ error, onSubmit }: { error?: string; onSubmit: (a: Account) => void }) {
+export function Login({ error, onSubmit }: { error?: string; onSubmit: (a: Account, remember: boolean) => void }) {
   const [mode, setMode] = useState<Mode>('xtream');
   const [server, setServer] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [m3u, setM3u] = useState('');
+  const [remember, setRemember] = useState(false);
+  const rememberable = canRememberCredentials();
   const root = useRef<HTMLFormElement>(null);
 
   useEffect(() => focusFirst(root.current), []);
@@ -21,10 +24,10 @@ export function Login({ error, onSubmit }: { error?: string; onSubmit: (a: Accou
     e.preventDefault();
     if (mode === 'xtream') {
       if (!server.trim() || !username.trim() || !password) return;
-      onSubmit({ kind: 'xtream', server: normalizeServer(server), username: username.trim(), password });
+      onSubmit({ kind: 'xtream', server: normalizeServer(server), username: username.trim(), password }, remember);
     } else {
       if (!m3u.trim()) return;
-      onSubmit({ kind: 'm3u', url: m3u.trim() });
+      onSubmit({ kind: 'm3u', url: m3u.trim() }, remember);
     }
   };
 
@@ -41,6 +44,24 @@ export function Login({ error, onSubmit }: { error?: string; onSubmit: (a: Accou
       fields[i + 1].focus();
     }
   };
+
+  if (DEMO_ONLY) {
+    return (
+      <main className="login">
+        <div className="login-card" ref={root as unknown as React.RefObject<HTMLDivElement>} data-nav-scope>
+          <img className="login-icon" src="./largeIcon.png" alt="" width={72} height={72} />
+          <h1>Personal TV</h1>
+          <p className="muted">Bu sayfa yalnızca deneme içindir ve açık lisanslı test yayınlarını oynatır.</p>
+          <button className="primary" type="button" data-nav data-nav-default onClick={() => onSubmit({ kind: 'demo' }, true)}>
+            Demo yayınlarla dene
+          </button>
+          <p className="fineprint">
+            Güvenlik için IPTV hesabıyla giriş bu sayfada kapalıdır. Kendi hesabınla TV uygulamasında giriş yap.
+          </p>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="login">
@@ -92,13 +113,23 @@ export function Login({ error, onSubmit }: { error?: string; onSubmit: (a: Accou
             tarayıcı bağlantıyı engelleyebilir. Telefonda kullanmak için Ayarlar'daki aktarıcı adresi gerekir.
           </p>
         )}
+        {rememberable && (
+          <label className="check-row">
+            <input data-nav type="checkbox" name="remember" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+            <span>Bu cihazda hatırla</span>
+          </label>
+        )}
         {error && <p className="error" role="alert">{error}</p>}
 
         <button className="primary" type="submit" data-nav>Giriş yap</button>
-        <button className="link" type="button" data-nav onClick={() => onSubmit({ kind: 'demo' })}>
+        <button className="link" type="button" data-nav onClick={() => onSubmit({ kind: 'demo' }, true)}>
           Hesap olmadan demo yayınlarla dene
         </button>
-        <p className="fineprint">Bilgilerin yalnızca bu cihazda saklanır.</p>
+        <p className="fineprint">
+          {rememberable
+            ? 'Bilgilerin sadece kutuyu işaretlersen ve sadece bu TV\'de saklanır. Ayarlar\'dan "Çıkış yap" hepsini siler.'
+            : 'Bilgilerin bu cihaza kaydedilmez; uygulamayı kapatınca silinir.'}
+        </p>
       </form>
     </main>
   );

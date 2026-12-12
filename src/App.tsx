@@ -1,18 +1,29 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Login } from './screens/Login';
 import { Home } from './screens/Home';
-import { Player } from './screens/Player';
-import { VodPlayer } from './screens/VodPlayer';
+import { PlayerHost, type PlayerRequest } from './player/ui/PlayerHost';
 import { Settings } from './screens/Settings';
 import { CatalogBrowser } from './screens/CatalogBrowser';
 import { MovieDetailView, SeriesDetailView } from './screens/Detail';
 import type { Section } from './components/SectionTabs';
-import { clearAccount, loadAccount, saveAccount, saveLastChannel, type Account } from './lib/storage';
-import { credsFromM3uUrl, loadLive, loadM3U } from './lib/xtream';
+import { canRememberCredentials, clearAccount, loadAccount, saveAccount, saveLastChannel, type Account } from './lib/storage';
+import { DEMO_ONLY } from './lib/build';
+import { credsFromM3uUrl, loadLive, loadM3U } from './providers/xtream';
 import { vodSourceFor } from './lib/source';
 import { focusFirst } from './lib/spatialNav';
 import { demoLibrary } from './lib/demo';
-import type { Channel, LiveLibrary, Playable, SeriesItem, VodItem } from './lib/types';
+import type { Channel, LiveLibrary, SeriesItem, VodItem } from './lib/types';
+
+/** A saved account that this build or device may not keep is wiped on start. */
+function startupAccount(): Account | null {
+  const a = loadAccount();
+  if (!a) return null;
+  if (a.kind !== 'demo' && (DEMO_ONLY || !canRememberCredentials())) {
+    clearAccount();
+    return null;
+  }
+  return a;
+}
 
 export async function loadLibrary(a: Account): Promise<LiveLibrary> {
   if (a.kind === 'demo') return demoLibrary;
@@ -27,15 +38,13 @@ type State =
   | { phase: 'ready'; account: Account; library: LiveLibrary };
 
 type Detail = { type: 'movie'; item: VodItem } | { type: 'series'; item: SeriesItem } | null;
-type Vod = { queue: Playable[]; index: number; startAt?: number } | null;
 
 const SECTION_KEY = 'ptv.section.v1';
 
 export function App() {
-  const [state, setState] = useState<State>(() => (loadAccount() ? { phase: 'loading' } : { phase: 'login' }));
+  const [state, setState] = useState<State>(() => (startupAccount() ? { phase: 'loading' } : { phase: 'login' }));
   const [section, setSectionState] = useState<Section>(() => (localStorage.getItem(SECTION_KEY) as Section) || 'live');
-  const [live, setLive] = useState<Channel | null>(null);
-  const [vod, setVod] = useState<Vod>(null);
+  const [player, setPlayer] = useState<PlayerRequest | null>(null);
   const [detail, setDetail] = useState<Detail>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -44,7 +53,7 @@ export function App() {
     try {
       const library = await loadLibrary(account);
       if (!library.channels.length) throw new Error('Bu hesapta canlı kanal bulunamadı');
-      if (remember) saveAccount(account);
+      if (remember && (account.kind === 'demo' || canRememberCredentials())) saveAccount(account);
       setState({ phase: 'ready', account, library });
     } catch (e) {
       setState({ phase: 'login', error: (e as Error).message });
@@ -58,13 +67,13 @@ export function App() {
 
   // After a player closes, put remote focus back on whatever screen is now visible.
   useEffect(() => {
-    if (live || vod) return;
+    if (player) return;
     const t = window.setTimeout(() => {
       const a = document.activeElement as HTMLElement | null;
       if (!a || a === document.body || a.offsetParent === null) focusFirst();
     }, 50);
     return () => window.clearTimeout(t);
-  }, [live, vod]);
+  }, [!!player]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const account = state.phase === 'ready' ? state.account : null;
   const source = useMemo(() => (account ? vodSourceFor(account) : null), [account]);
@@ -76,19 +85,23 @@ export function App() {
 
   const playLive = useCallback((c: Channel) => {
     saveLastChannel(c.id);
-    setLive(c);
+    setPlayer({ kind: 'live', channel: c });
+  }, []);
+
+  const onPlayerRequest = useCallback((r: PlayerRequest) => {
+    if (r.kind === 'live') saveLastChannel(r.channel.id);
+    setPlayer(r);
   }, []);
 
   const logout = useCallback(() => {
     clearAccount();
     setSettingsOpen(false);
-    setLive(null);
-    setVod(null);
+    setPlayer(null);
     setDetail(null);
     setState({ phase: 'login' });
   }, []);
 
-  if (state.phase === 'login') return <Login error={state.error} onSubmit={(a) => connect(a, true)} />;
+  if (state.phase === 'login') return <Login error={state.error} onSubmit={connect} />;
   if (state.phase === 'loading') {
     return (
       <div className="splash" role="status">
@@ -98,10 +111,8 @@ export function App() {
     );
   }
 
-  const overlay = !!live || !!vod || !!detail || settingsOpen;
-  const covered = !!live || !!vod;
-  const current = vod ? vod.queue[vod.index] : null;
-  const next = vod && vod.index + 1 < vod.queue.length ? vod.queue[vod.index + 1] : null;
+  const overlay = !!player || !!detail || settingsOpen;
+  const covered = !!player;
 
   return (
     <>
@@ -137,37 +148,27 @@ export function App() {
             <MovieDetailView
               source={source}
               item={detail.item}
-              onPlay={(p, startAt) => setVod({ queue: [p], index: 0, startAt })}
+              onPlay={(p, startAt) => setPlayer({ kind: 'vod', queue: [p], index: 0, startAt })}
               onClose={() => setDetail(null)}
             />
           ) : (
             <SeriesDetailView
               source={source}
               item={detail.item}
-              onPlay={(queue, index, startAt) => setVod({ queue, index, startAt })}
+              onPlay={(queue, index, startAt) => setPlayer({ kind: 'vod', queue, index, startAt })}
               onClose={() => setDetail(null)}
             />
           )}
         </div>
       )}
 
-      {live && (
-        <Player
+      {player && (
+        <PlayerHost
+          request={player}
           account={state.account}
-          channel={live}
           channels={state.library.channels}
-          onChange={playLive}
-          onClose={() => setLive(null)}
-        />
-      )}
-      {vod && current && (
-        <VodPlayer
-          key={current.key}
-          item={current}
-          startAt={vod.startAt}
-          next={next}
-          onPlayNext={() => setVod((v) => (v ? { ...v, index: v.index + 1, startAt: undefined } : v))}
-          onClose={() => setVod(null)}
+          onRequest={onPlayerRequest}
+          onClose={() => setPlayer(null)}
         />
       )}
       {settingsOpen && (

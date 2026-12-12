@@ -124,7 +124,7 @@ service.register('start', function (message) {
   });
 });
 
-process.on('uncaughtException', function (e) { console.error('[ptv-service]', e && e.message); });
+process.on('uncaughtException', function (e) { console.error('[ptv-service]', String(e && e.message).replace(/https?:\/\/\S+/g, '[url]')); });
 
 // Keep the service alive while the app uses it.
 service.activityManager.create('ptv-keepalive', function () {});

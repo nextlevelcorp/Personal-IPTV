@@ -37,7 +37,28 @@ const streams = Array.from({ length: 140 }, (_, i) => ({
   stream_icon: '',
   epg_channel_id: null,
   category_id: String((i % 3) + 1),
+  // The first ten channels keep a 3-day catch-up archive.
+  tv_archive: i < 10 ? 1 : 0,
+  tv_archive_duration: i < 10 ? '3' : '0',
 }));
+
+// Server-time "YYYY-MM-DD HH:MM:SS" (the mock runs in the test's time zone).
+const pad = (n) => String(n).padStart(2, '0');
+const local = (sec) => { const d = new Date(sec * 1000); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:00`; };
+function dayTable(streamId) {
+  const b = (s) => Buffer.from(s).toString('base64');
+  const now = Math.floor(Date.now() / 1000);
+  const slot = 3600;
+  const base = now - (now % slot);
+  const titles = ['Sabah Haberleri', 'Belgesel Kuşağı', 'Öğle Bülteni', 'Akşam Haberleri', 'Gece Filmi', 'Spor Özeti'];
+  const archived = streamId < 1010;
+  return Array.from({ length: 12 }, (_, k) => {
+    const start = base + (k - 8) * slot;
+    const stop = start + slot;
+    return { title: b(titles[(k + 1) % titles.length]), description: b('Test programı'), start: local(start), end: local(stop),
+      start_timestamp: String(start), stop_timestamp: String(stop), has_archive: archived && stop <= now ? 1 : 0, now_playing: start <= now && stop > now ? 1 : 0 };
+  });
+}
 
 const vodCats = [{ category_id: '10', category_name: 'Aksiyon' }, { category_id: '11', category_name: 'Komedi' }];
 const vods = Array.from({ length: 30 }, (_, i) => ({
@@ -61,6 +82,8 @@ export function startMock(port = 8089) {
     const u = new URL(req.url, 'http://x');
     res.setHeader('Access-Control-Allow-Origin', '*');
     if (/^\/(movie|series)\/test\/secret\/\d+\.webm$/.test(u.pathname)) return sendVideo(req, res);
+    // Catch-up: like many panels, only the MPEG-TS form exists (HLS gives 404); the body is the test webm.
+    if (/^\/timeshift\/test\/secret\/\d+\/\d{4}-\d\d-\d\d:\d\d-\d\d\/\d+\.ts$/.test(u.pathname)) return sendVideo(req, res);
     if (u.pathname !== '/player_api.php') { res.writeHead(404); return res.end(); }
     const ok = u.searchParams.get('username') === 'test' && u.searchParams.get('password') === 'secret';
     const action = u.searchParams.get('action');
@@ -79,6 +102,7 @@ export function startMock(port = 8089) {
     if (action === 'get_series_categories') return res.end(JSON.stringify(seriesCats));
     if (action === 'get_series') return res.end(JSON.stringify(series));
     if (action === 'get_series_info') return res.end(JSON.stringify(seriesInfo));
+    if (action === 'get_simple_data_table') return res.end(JSON.stringify({ epg_listings: dayTable(Number(u.searchParams.get('stream_id'))) }));
     if (action === 'get_short_epg') {
       const now = Math.floor(Date.now() / 1000);
       const b = (s) => Buffer.from(s).toString('base64');

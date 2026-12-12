@@ -14,6 +14,8 @@ export interface Channel {
   /** Xtream stream id, used for EPG. */
   streamId?: number;
   epgId?: string;
+  /** Days of catch-up archive the provider keeps for this channel (0 = none). */
+  archiveDays?: number;
 }
 
 export interface AccountInfo {
@@ -35,6 +37,10 @@ export interface EpgEntry {
   start: Date;
   end: Date;
   description?: string;
+  /** Provider says a recording exists (catch-up). */
+  hasArchive?: boolean;
+  /** Start time as the provider wrote it, in the server's time zone ("YYYY-MM-DD HH:MM:SS"). */
+  startRaw?: string;
 }
 
 export interface VodItem {
@@ -93,7 +99,7 @@ export interface MovieDetail {
 /** Something the player can play. Live channels have no duration. */
 export interface Playable {
   key: string; // stable id for resume, e.g. "movie:123", "ep:456", "live:x789"
-  kind: 'live' | 'movie' | 'episode';
+  kind: 'live' | 'movie' | 'episode' | 'catchup';
   title: string;
   subtitle?: string;
   url: string;
