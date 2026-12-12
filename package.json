@@ -6,7 +6,6 @@
   "scripts": {
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
-    "build:pages": "tsc --noEmit && vite build --base=/PersonelIPTV/",
     "preview": "vite preview --host",
     "package:webos": "npm run build && node scripts/package-webos.mjs",
     "test:e2e": "node tests/smoke.mjs"
