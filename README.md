@@ -16,7 +16,7 @@ yalnızca cihazda tutulur; bunlarda akış adresi veya şifre saklanmaz.
 ## Kurulum rehberleri
 
 - [LG televizyona kurulum (adım adım)](docs/KURULUM-LG-TV.md)
-- iPhone rehberi: 4. adımda eklenecek
+- [iPhone'da gerçek hesapla kullanım: kendi Cloudflare aktarıcın (adım adım)](docs/KURULUM-IPHONE.md)
 
 ## Hızlı deneme
 

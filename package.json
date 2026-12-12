@@ -1,7 +1,7 @@
 {
   "name": "personal-iptv",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.5.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -10,7 +10,8 @@
     "build:tv": "tsc --noEmit && vite build --mode tv",
     "package:webos": "npm run build:tv && node scripts/package-webos.mjs",
     "test": "vitest run",
-    "test:e2e": "node tests/smoke.mjs"
+    "test:e2e": "node tests/smoke.mjs",
+    "build:gateway": "tsc --noEmit && vite build --mode gateway"
   },
   "dependencies": {
     "hls.js": "^1.7.5",

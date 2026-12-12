@@ -50,3 +50,15 @@ Her release öncesi:
 - Dependency audit: uygulamaya giren bağımlılıklarda (react, react-dom, hls.js) bilinen açık yok.
   `npm audit`'in raporladığı bulgular yalnızca `@webos-tools/cli` paketinin içindeki geliştirme
   araçlarındadır (ipk paketleme sırasında bilgisayarda çalışır, TV'ye veya web'e gönderilmez).
+
+## iPhone aktarıcısı (relay/, ADR-008)
+
+- Kullanıcının kendi Cloudflare Worker'ı; tek sağlayıcıya sabit (Secret `XTREAM_SERVER`), açık proxy değildir.
+- `/x/*` yalnızca erişim şifresiyle alınan imzalı, `HttpOnly; Secure; SameSite=Strict` çerezle çalışır;
+  şifre karşılaştırması sabit zamanlı, hatalı denemede 1,5 sn gecikme.
+- Sağlayıcı kullanıcı adı/şifresi telefona hiç gelmez: uygulama `_` yer tutucularını kullanır, Worker
+  gerçeklerini ekler ve yanıtlardan siler. Telefonda yalnızca yer tutuculu hesap kaydı ve HttpOnly çerez durur.
+- Video Worker'dan geçmez (Cloudflare ücretsiz plan kuralı); sağlayıcının https adresine yönlendirilir.
+  Yönlendirme adresi kimlik bilgisini içerir ve yalnızca Safari'nin ağ katmanında kalır.
+- Görsel aktarımı yalnızca oturumlu, yalnızca `image/*`, en çok 3 MB.
+- Uçtan uca test: `tests/gateway-smoke.mjs`.

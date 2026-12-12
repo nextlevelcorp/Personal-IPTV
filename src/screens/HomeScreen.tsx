@@ -99,8 +99,10 @@ export function HomeScreen({ library, source, account, paused, onPlayChannel, on
         <section className="welcome">
           <h2>Başlayalım</h2>
           <p className="muted">
-            İzlediğin kanallar, yarım kalan filmler ve favorilerin burada görünür. Kanal listesinde ☆ yıldıza
-            {account.kind === 'demo' ? ' dokunarak' : ' basarak (TV kumandasında kırmızı tuş)'} favori ekleyebilirsin.
+            İzlediğin kanallar, yarım kalan filmler ve favorilerin burada görünür.
+            {document.documentElement.classList.contains('is-tv')
+              ? ' Kanal listesinde kumandanın kırmızı tuşuyla favori ekleyebilirsin.'
+              : ' Kanal listesinde ☆ yıldıza dokunarak favori ekleyebilirsin.'}
           </p>
           <div className="welcome-actions">
             <button className="primary-pill" data-nav data-nav-default onClick={() => onSection('live')}>Canlı TV'yi aç</button>

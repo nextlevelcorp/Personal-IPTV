@@ -9,7 +9,8 @@ import { checkPin, lock, removePin, setPin, unlock, useParental } from '../lib/p
 import { clearFavourites, clearRecent, useLibrary } from '../lib/library';
 import { clearAllProgress, continueWatching } from '../lib/progress';
 import { PinDialog } from '../components/PinDialog';
-import { DEMO_ONLY } from '../lib/build';
+import { DEMO_ONLY, GATEWAY } from '../lib/build';
+import { checkVideo, VIDEO_CHECK_TEXT, type VideoCheck } from '../lib/gateway';
 
 // Full settings page (a section of the main menu). Account details are masked
 // and only shown in full for a few seconds on request (docs/SECURITY.md).
@@ -37,11 +38,17 @@ export function Settings({ account, info, onLogout }: Props) {
     return () => window.clearTimeout(t);
   }, [reveal]);
 
+  const [video, setVideo] = useState<VideoCheck | null>(null);
+  useEffect(() => {
+    if (GATEWAY) void checkVideo().then(setVideo);
+  }, []);
+
   const remembered = account.kind !== 'demo' && !!loadAccount();
-  const xt = account.kind === 'xtream' ? account : null;
-  const sourceText =
-    account.kind === 'demo' ? 'Demo yayınlar' : xt ? (reveal ? xt.server : maskHost(xt.server)) : 'M3U bağlantısı';
-  const user = info.username || xt?.username;
+  const xt = account.kind === 'xtream' && !GATEWAY ? account : null;
+  const sourceText = GATEWAY
+    ? 'Kendi Cloudflare aktarıcın'
+    : account.kind === 'demo' ? 'Demo yayınlar' : xt ? (reveal ? xt.server : maskHost(xt.server)) : 'M3U bağlantısı';
+  const user = GATEWAY ? undefined : info.username || xt?.username;
 
   return (
     <div className="settings-page">
@@ -56,7 +63,8 @@ export function Settings({ account, info, onLogout }: Props) {
           {info.maxConnections != null && (
             <Row label="Bağlantı" value={`${info.activeConnections ?? 0} / ${info.maxConnections} cihaz`} />
           )}
-          {account.kind !== 'demo' && (
+          {GATEWAY && <Row label="Video" wrap value={video ? VIDEO_CHECK_TEXT[video] : 'Kontrol ediliyor'} />}
+          {account.kind !== 'demo' && !GATEWAY && (
             <Row label="Bu cihazda kayıtlı" value={remembered ? 'Evet' : 'Hayır, uygulama kapanınca silinir'} />
           )}
           {xt && (
@@ -115,7 +123,7 @@ export function Settings({ account, info, onLogout }: Props) {
             disabled={!lib.channels.length && !lib.items.length} onConfirm={clearFavourites} />
         </Group>
 
-        {!isWebOS && !DEMO_ONLY && <RelayGroup />}
+        {!isWebOS && !DEMO_ONLY && !GATEWAY && <RelayGroup />}
 
         <Group title="Hakkında">
           <Row label="Sürüm" value={'Personal TV ' + __APP_VERSION__} />
@@ -194,11 +202,11 @@ function Group({ title, note, children }: { title?: string; note?: string; child
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function Row({ label, value, wrap }: { label: string; value: string; wrap?: boolean }) {
   return (
     <div className="settings-row">
       <span className="settings-label">{label}</span>
-      <span className="settings-value">{value}</span>
+      <span className={'settings-value' + (wrap ? ' wrap' : '')}>{value}</span>
     </div>
   );
 }

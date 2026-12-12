@@ -1,4 +1,4 @@
-import { getJSON, getText } from '../lib/net';
+import { getJSON, getText, imageUrl } from '../lib/net';
 import type {
   AccountInfo, Catalog, Category, Channel, EpgEntry, Episode, LiveLibrary, MovieDetail, SeriesDetail, SeriesItem, VodItem,
 } from '../lib/types';
@@ -107,7 +107,7 @@ export async function loadLive(c: XtreamCreds): Promise<LiveLibrary> {
     id: 'x' + s.stream_id,
     num: Number(s.num) || i + 1,
     name: (s.name || '').trim(),
-    logo: safeHttpUrl(s.stream_icon),
+    logo: imageUrl(safeHttpUrl(s.stream_icon)),
     categoryId: s.category_id != null ? String(s.category_id) : '',
     // HLS output plays natively on webOS and iOS, and via hls.js elsewhere.
     url: `${c.server}/live/${u}/${p}/${s.stream_id}.m3u8`,
@@ -202,7 +202,7 @@ export async function loadMovies(c: XtreamCreds): Promise<Catalog<VodItem>> {
       id: 'v' + v.stream_id,
       streamId: Number(v.stream_id),
       name: (v.name || '').trim(),
-      poster: safeHttpUrl(v.stream_icon),
+      poster: imageUrl(safeHttpUrl(v.stream_icon)),
       categoryId: v.category_id != null ? String(v.category_id) : '',
       rating: num(v.rating),
       year: yearOf(v.year, v.name),
@@ -223,7 +223,7 @@ export async function loadSeries(c: XtreamCreds): Promise<Catalog<SeriesItem>> {
       id: 's' + s.series_id,
       seriesId: Number(s.series_id),
       name: (s.name || '').trim(),
-      poster: safeHttpUrl(s.cover),
+      poster: imageUrl(safeHttpUrl(s.cover)),
       categoryId: s.category_id != null ? String(s.category_id) : '',
       rating: num(s.rating),
       year: yearOf(s.year, s.releaseDate, s.release_date),
@@ -252,7 +252,7 @@ export async function movieDetail(c: XtreamCreds, streamId: number): Promise<Mov
     cast: i.cast || i.actors || undefined,
     director: i.director || undefined,
     durationSec: parseDuration(i),
-    backdrop: safeHttpUrl(firstOf(i.backdrop_path)),
+    backdrop: imageUrl(safeHttpUrl(firstOf(i.backdrop_path))),
     year: yearOf(i.releasedate, i.release_date),
   };
 }
@@ -281,7 +281,7 @@ export async function seriesDetail(c: XtreamCreds, seriesId: number): Promise<Se
         title: (e.title || '').trim(),
         ext: e.container_extension || 'mp4',
         plot: e.info?.plot || undefined,
-        still: safeHttpUrl(e.info?.movie_image),
+        still: imageUrl(safeHttpUrl(e.info?.movie_image)),
         durationSec: e.info ? parseDuration(e.info) : undefined,
       };
       if (!seasons.has(season)) seasons.set(season, []);
@@ -292,7 +292,7 @@ export async function seriesDetail(c: XtreamCreds, seriesId: number): Promise<Se
     plot: info.plot || undefined,
     genre: info.genre || undefined,
     cast: info.cast || undefined,
-    backdrop: safeHttpUrl(firstOf(info.backdrop_path)),
+    backdrop: imageUrl(safeHttpUrl(firstOf(info.backdrop_path))),
     seasons: [...seasons.entries()]
       .sort((a, b) => a[0] - b[0])
       .map(([season, episodes]) => ({

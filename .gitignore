@@ -14,3 +14,6 @@ tests/fixtures/
 *secret*
 *provider-export*
 dist-tv/
+dist-gateway/
+.dev.vars
+.wrangler/

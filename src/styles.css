@@ -569,3 +569,9 @@ html:not(.is-tv) :focus-visible { outline: 3px solid var(--accent); outline-offs
   .rail-title { font-size: 1.6rem; }
   .toast { bottom: calc(5.2rem + env(safe-area-inset-bottom)); }
 }
+
+/* ---------- Gateway (own Cloudflare Worker) ---------- */
+.gateway-note { margin: 1rem 1rem 0; }
+@media (max-width: 760px) { .gateway-note { margin-top: calc(1rem + env(safe-area-inset-top)); } .gateway-note + .home-screen { padding-top: 1rem; } }
+.app-main .gateway-note + .home-screen { height: calc(100% - 5.5rem); }
+.settings-value.wrap { white-space: normal; }

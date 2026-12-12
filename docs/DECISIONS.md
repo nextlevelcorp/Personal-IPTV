@@ -46,3 +46,17 @@ Decision: `PlayerController` tek durum makinesidir ve UI'dan bağımsızdır. Pl
 tarayıcılar → HlsJsAdapter, diğerleri → NativeAdapter. Kontroller yalnızca çalışma anında tespit edilen
 kabiliyetler için çizilir (ADR-004). Ayrıntılar: `docs/player/PLAYER_SPEC.md`.
 Reason: Media kabiliyetleri cihaza ve yayına göre değişir; UI ile motorun ayrılması test edilebilirlik sağlar.
+
+## ADR-008: iPhone gerçek kullanım için kullanıcının kendi Cloudflare aktarıcısı
+
+Status: Accepted (2026-12-12, Utku seçti)
+
+Context: Sağlayıcı yalnızca `http://`. iOS 18 Safari https sayfada http videoyu https'e yükseltir, olmazsa engeller.
+Pages demo-only; public proxy yasak. Cloudflare ücretsiz planı video taşımaya izin vermez.
+
+Decision: `relay/` altında kullanıcının kendi hesabında çalışan Worker. Uygulamanın `--mode gateway` yapısını https ile
+sunar, API ve görselleri erişim şifresiyle aktarır, sağlayıcı hesabını Secret olarak tutar. Video sağlayıcının https
+adresine yönlendirilir. ADR-006'daki "iPhone'da hiç saklanmaz" kuralı korunur: telefonda sağlayıcı bilgisi yoktur.
+
+Trade-off: Sağlayıcı video için https sunmuyorsa iPhone'da video açılmaz; o zaman kullanıcıya ait küçük bir sunucu gerekir.
+Cloudflare Worker'ların standart dışı portlara bağlanması güvenilir değildir; sağlayıcı 80/443 dışında ise ayrıca değerlendirilir.
