@@ -50,6 +50,7 @@ try {
   await tv.fill('input[type=url]', '127.0.0.1:8089');
   await tv.fill('input[autocomplete=username]', 'test');
   await tv.fill('input[type=password]', 'secret');
+  await tv.check('input[name=remember]'); // TV only, opt-in
   await tv.click('button[type=submit]');
   await tv.waitForSelector('.channel');
   check((await tv.locator('.category').count()) === 4, 'categories listed (all + 3)');
@@ -79,8 +80,31 @@ try {
   await tv.waitForTimeout(300);
   check((await tv.textContent('.now-num')) !== before, 'down key changes channel in the player');
   await tv.screenshot({ path: shots + 'tv-player.png' });
-  await tv.keyboard.press('Escape'); // hide UI
-  await tv.keyboard.press('Escape'); // close player
+  // the mock panel has no live HLS: the error card must say so and offer actions
+  await tv.waitForSelector('.player-error .pill');
+  const liveErr = await tv.textContent('.player-error');
+  check(/bulunamadı|bağlanılamıyor/.test(liveErr), 'live error card explains the problem (' + liveErr + ')');
+  check(!(await tv.textContent('.player')).includes('Hız'), 'live player shows no speed control');
+  // digits jump to a channel number
+  await tv.keyboard.press('7');
+  await tv.waitForSelector('.number-entry');
+  await tv.waitForFunction(() => document.querySelector('.now-num')?.textContent === '7', null, { timeout: 4000 });
+  check(true, 'number keys switch to channel 7');
+  // mini EPG with archive entries, open a past programme (catch-up)
+  await tv.click('.controls .pill >> text=Yayın akışı');
+  await tv.waitForSelector('.mini-guide .badge.archive');
+  check((await tv.locator('.mini-guide .guide-item').count()) >= 8, 'mini EPG lists the day\'s programmes');
+  await tv.screenshot({ path: shots + 'tv-mini-epg.png' });
+  await tv.locator('.guide-item:has(.badge.archive)').last().click();
+  await tv.waitForSelector('.player.catchup');
+  await tv.waitForFunction(() => { const v = document.querySelector('video'); return v && v.currentTime > 0.5; }, null, { timeout: 15000 });
+  check((await tv.textContent('.top-title')).includes('Arşiv'), 'catch-up plays a past programme (HLS 404 → TS fallback)');
+  check((await tv.textContent('.timeline')).includes(':'), 'catch-up timeline shows clock times');
+  await tv.screenshot({ path: shots + 'tv-catchup.png' });
+  await tv.click('.live-pill');
+  await tv.waitForSelector('.player.live');
+  check(true, '"Canlıya geç" returns to the live channel');
+  await tv.keyboard.press('Escape'); // error state: back closes the player
   await tv.waitForSelector('.player', { state: 'detached' });
   check(true, 'back closes the player');
   check(errors.length === 0, 'no page errors on TV ' + errors.join(' | '));
@@ -111,7 +135,8 @@ try {
   await tv.waitForTimeout(400);
   await tv.keyboard.press('ArrowRight'); // controls hidden: right = +10 s
   await tv.keyboard.press('ArrowRight');
-  await tv.waitForTimeout(300);
+  check(await tv.isVisible('.scrubber .bubble'), 'seek preview bubble shows the target time');
+  await tv.waitForTimeout(1000); // presses are collected for 600 ms, then applied once
   const t1 = await tv.evaluate(() => document.querySelector('video').currentTime);
   check(t1 - t0 >= 18, `right key skips forward 2x10 s (${t0.toFixed(1)} -> ${t1.toFixed(1)})`);
   await tv.keyboard.press('Escape'); // hide controls again
@@ -169,6 +194,7 @@ try {
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
   await phone.goto('http://127.0.0.1:4173/');
   await phone.waitForSelector('.login-card');
+  check((await phone.locator('input[name=remember]').count()) === 0, 'phone never offers to store credentials');
   await phone.screenshot({ path: shots + 'phone-login.png' });
   await phone.click('text=Hesap olmadan demo yayınlarla dene');
   await phone.waitForSelector('.channel');

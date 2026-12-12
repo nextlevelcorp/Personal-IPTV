@@ -25,7 +25,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx tsc --noEmit
+      - run: npx vitest run
       - run: npx vite build
+        env:
+          # Pages is a public demo: provider login is compiled out (docs/ARCHITECTURE.md).
+          VITE_DEMO_ONLY: '1'
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

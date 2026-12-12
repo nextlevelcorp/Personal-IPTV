@@ -1,4 +1,5 @@
-import type { Category, Channel, LiveLibrary } from './types';
+import type { Category, Channel, LiveLibrary } from '../lib/types';
+import { safeHttpUrl } from '../lib/url';
 
 /** Minimal, forgiving #EXTM3U parser (tvg-logo, tvg-id, group-title). */
 export function parseM3U(text: string): LiveLibrary {
@@ -19,25 +20,26 @@ export function parseM3U(text: string): LiveLibrary {
     if (line.startsWith('#EXTINF')) {
       const comma = line.lastIndexOf(',');
       pending = {
-        name: (comma >= 0 ? line.slice(comma + 1) : '').trim() || 'Kanal',
+        name: (comma >= 0 ? line.slice(comma + 1) : '').trim().slice(0, 200) || 'Kanal',
         logo: attr(line, 'tvg-logo'),
-        group: attr(line, 'group-title') || 'Diğer',
+        group: (attr(line, 'group-title') || 'Diğer').slice(0, 120),
         epgId: attr(line, 'tvg-id'),
       };
     } else if (line.startsWith('#EXTGRP:') && pending) {
       pending.group = line.slice(8).trim() || pending.group;
     } else if (!line.startsWith('#') && pending) {
-      // Movies/series inside M3U files are skipped here; they get their own screen later.
-      if (!/\/(movie|series)\//i.test(line)) {
+      // Movies/series inside M3U files are skipped here. Only http(s) stream URLs are accepted.
+      const url = safeHttpUrl(line);
+      if (url && !/\/(movie|series)\//i.test(url)) {
         const catId = 'g:' + pending.group;
         if (!cats.has(catId)) cats.set(catId, { id: catId, name: pending.group });
         channels.push({
           id: 'm' + channels.length,
           num: channels.length + 1,
           name: pending.name,
-          logo: pending.logo,
+          logo: safeHttpUrl(pending.logo),
           categoryId: catId,
-          url: line,
+          url,
           epgId: pending.epgId,
         });
       }

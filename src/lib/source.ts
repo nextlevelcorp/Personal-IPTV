@@ -2,7 +2,7 @@ import type { Account } from './storage';
 import type { Catalog, Episode, MovieDetail, SeriesDetail, SeriesItem, VodItem } from './types';
 import {
   credsFromM3uUrl, episodeUrl, loadMovies, loadSeries, movieDetail, movieUrl, seriesDetail, type XtreamCreds,
-} from './xtream';
+} from '../providers/xtream';
 import { demoMovies, demoSeries, demoSeriesDetail } from './demo';
 
 // One interface for movies & series, whatever the account type is.

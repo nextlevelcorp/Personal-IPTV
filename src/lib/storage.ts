@@ -31,6 +31,15 @@ function write(key: string, value: unknown) {
   }
 }
 
+/**
+ * Credentials are remembered only on the TV, and only when the user ticks
+ * "Bu cihazda hatırla" (docs/SECURITY.md, decision ADR-006). A phone or a browser
+ * can be lost and its storage is not a safe vault, so there they live in memory only.
+ */
+export function canRememberCredentials() {
+  return typeof document !== 'undefined' && document.documentElement.classList.contains('is-tv');
+}
+
 export const loadAccount = () => read<Account | null>(KEY_ACCOUNT, null);
 export const saveAccount = (a: Account) => write(KEY_ACCOUNT, a);
 export const clearAccount = () => {

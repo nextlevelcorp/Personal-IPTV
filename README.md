@@ -15,7 +15,8 @@ Xtream Codes (sunucu, kullanıcı adı, şifre) ve M3U bağlantısı ile çalı�
 ## Hızlı deneme
 
 GitHub Pages açıkken: `https://nextlevelcorp.github.io/Personal-IPTV/`
-Hesap olmadan **demo yayınlarla dene** seçeneğiyle arayüzü deneyebilirsin.
+Bu sayfa **yalnızca demo** içindir (açık lisanslı test yayınları). Güvenlik için IPTV hesabıyla
+giriş Pages yapısında kapalıdır (`VITE_DEMO_ONLY=1`, bkz. `docs/ARCHITECTURE.md`).
 Adrese `?tv=1` eklersen televizyon görünümü ve kumanda (yön tuşları) davranışı açılır.
 
 ## Geliştirme
@@ -25,6 +26,7 @@ npm install
 npm run dev            # http://localhost:5173
 npm run build          # dist/
 npm run package:webos  # build/*.ipk (LG TV kurulum dosyası)
+npm test               # Vitest birim testleri
 npm run test:e2e       # Playwright duman testi (dist/ gerekir)
 ```
 
@@ -32,15 +34,21 @@ Yapı:
 
 | Klasör | İçerik |
 | --- | --- |
-| `src/lib` | Xtream / M3U istemcisi, ağ katmanı, kumanda gezinmesi, depolama |
-| `src/screens` | Giriş, kanal listesi, oynatıcı, ayarlar |
+| `src/providers` | Xtream ve M3U sağlayıcı adaptörleri (canlı, VOD, dizi, EPG, arşiv) |
+| `src/player/core` | Oynatma motoru: durum makinesi, kabiliyet tespiti, hata kurtarma (React'siz) |
+| `src/player/adapters` | Platforma özel oynatma: LG webOS, iPhone/Safari, hls.js, yerel |
+| `src/player/ui` | Üç oynatıcı ekranı: Canlı TV, Film/Dizi, Arşiv + ortak paneller |
+| `src/lib` | Ağ katmanı, URL güvenliği, kumanda gezinmesi, depolama |
+| `src/screens` | Giriş, kanal listesi, katalog, detay, ayarlar |
 | `webos/` | LG uygulama bilgisi ve TV içi ağ servisi |
 | `tests/` | Sahte Xtream sunucusu ve Playwright testi |
 | `.claude/skills` | Geliştirmede kullanılan Claude skill'leri |
 
 ## Güvenlik
 
-- Giriş bilgileri yalnızca cihazda (localStorage) tutulur; depoya veya başka bir sunucuya yazılmaz.
+- Giriş bilgileri depoya veya başka bir sunucuya hiç yazılmaz. Yalnızca TV'de ve sadece
+  "Bu cihazda hatırla" işaretlenirse cihazda saklanır; iPhone/tarayıcıda hiç saklanmaz.
+- Oynatıcı spesifikasyonu: [docs/player/PLAYER_SPEC.md](docs/player/PLAYER_SPEC.md).
 - Sıkı Content-Security-Policy: sadece uygulamanın kendi kodu çalışır, üçüncü taraf script yok.
 - Mikrofon, kamera veya konum gibi izinler kullanılmaz.
 - TV servisi yalnızca 127.0.0.1'de dinler, her açılışta rastgele anahtar ister ve yalnızca

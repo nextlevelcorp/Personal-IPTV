@@ -40,3 +40,13 @@ Her release öncesi:
 5. Credential/log redaction testi.
 6. Gerçek cihazda player ve D-pad testi.
 7. Public demo'nun yalnızca mock data kullandığını doğrula.
+
+## Uygulama notları (2026-12-12)
+
+- URL allowlist: `src/lib/url.ts` `safeHttpUrl()` yalnızca `http:`/`https:` kabul eder; logo, poster ve
+  stream adresleri buradan geçer. `redactUrl()` / `redactText()` kimlik bilgilerini maskeler (birim testli).
+- Oynatıcı hata mesajları ve teknik bilgi paneli hiçbir zaman URL, kullanıcı adı veya şifre göstermez.
+- Credential saklama: ADR-006. Pages yapısı demo-only.
+- Dependency audit: uygulamaya giren bağımlılıklarda (react, react-dom, hls.js) bilinen açık yok.
+  `npm audit`'in raporladığı bulgular yalnızca `@webos-tools/cli` paketinin içindeki geliştirme
+  araçlarındadır (ipk paketleme sırasında bilgisayarda çalışır, TV'ye veya web'e gönderilmez).
