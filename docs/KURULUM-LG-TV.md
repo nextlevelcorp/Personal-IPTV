@@ -77,6 +77,16 @@ En kolay yol, komut yazmadan çalışan **webOS Dev Manager** programı.
 Girişte **Bu cihazda hatırla** kutusunu işaretlersen TV bir dahaki açılışta seni tekrar
 sormaz. İşaretlemezsen bilgiler kaydedilmez. Ayarlar'daki **Çıkış yap** hepsini siler.
 
+Uygulama **Ana Sayfa** ile açılır: yarım kalan film ve bölümler, favori ve son izlenen
+kanallar, favori filmler/diziler ve yeni eklenen filmler burada. Üstteki menüden (Yukarı tuşu)
+**Canlı TV, Filmler, Diziler, Ara** ve **Ayarlar**'a geçersin. Herhangi bir bölümde **Geri**
+tuşu Ana Sayfa'ya döner. Kanal listesinde veya film/dizi listesinde **Kırmızı** tuş seçili
+öğeyi favorilere ekler ya da çıkarır.
+
+Ayarlar'da oynatma tercihleri (otomatik sonraki bölüm, sarma aralığı, açılış ekranı),
+**ebeveyn kilidi** (+18 kategorileri 4 haneli PIN ile kilitler) ve geçmişi/favorileri
+temizleme bulunur. Hesap bilgileri maskeli gösterilir; istersen 10 saniyeliğine açılır.
+
 Canlı TV izlerken:
 
 | Tuş | Ne yapar |
@@ -86,6 +96,7 @@ Canlı TV izlerken:
 | 0 | Bir önceki izlediğin kanala döner |
 | Sol / Sağ veya Yeşil | Yayın akışı (mini EPG). Arşivi olan geçmiş programlar "↺ Arşiv" işaretlidir, OK ile izlenir |
 | OK | Kontrolleri açar |
+| Kırmızı | Kanalı favorilere ekler / çıkarır |
 | Sarı | Teknik bilgi (çözünürlük, bit hızı, codec, tampon) |
 | Mavi | Ayarlar: altyazı, ses dili, uyku zamanlayıcısı |
 | Geri | Önce kontrolleri gizler, sonra kanal listesine döner |

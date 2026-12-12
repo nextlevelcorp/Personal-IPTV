@@ -106,6 +106,8 @@ export interface Playable {
   poster?: string;
   /** For episodes: the series it belongs to, so "continue watching" can reopen it. */
   seriesId?: number;
+  /** Enough to rebuild the URL later, so saved history never needs the URL (it holds credentials). */
+  ref?: { streamId?: number; episodeId?: string; ext: string };
 }
 
 export interface Catalog<T> {

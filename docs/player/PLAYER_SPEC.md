@@ -133,7 +133,7 @@ idle → loading → playing ⇄ paused
 | ⏯ / ⏸ / ▶ | Oynat/duraklat (kabiliyete göre) | Aynı |
 | Geri | Kanal listesine döner | Kontrolleri / paneli kapatır |
 | 0 (tek başına, 1,5 sn içinde başka rakam yoksa) | Bir önceki izlenen kanala döner | Aynı |
-| Kırmızı | Favori ekle/çıkar (3. adımda) | Aynı |
+| Kırmızı | Favori ekle/çıkar | Aynı |
 | Yeşil | Mini EPG | Aynı |
 | Sarı | Teknik bilgi | Aynı |
 | Mavi | Ayarlar menüsü | Aynı |

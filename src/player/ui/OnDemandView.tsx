@@ -4,6 +4,7 @@ import type { ContentKind, PlaybackSource, PlayerSnapshot } from '../core/types'
 import { Keys } from '../../lib/platform';
 import { useBack } from '../../lib/useBack';
 import { fmtTime } from '../../lib/progress';
+import { setPrefs, usePrefs } from '../../lib/prefs';
 import { focusDefault, revealProps, useAutoHide, useKeys, useSnapshot } from './hooks';
 import { fmtDelta, useSeekAccumulator } from './seek';
 import { ErrorCard, SettingsSheet, SleepBadge, SleepWarning, StatusLayer, Timeline, type ErrorAction, type SheetPage, type SleepEndOption } from './Panels';
@@ -13,13 +14,7 @@ import { BackIcon, FullIcon, GearIcon, PauseIcon, PipIcon, PlayIcon, SkipIcon } 
 // Shared screen for content with a timeline: B. VOD and C. catch-up
 // (docs/player/PLAYER_SPEC.md §B, §C). The wrappers add what differs.
 
-const INTERVAL_KEY = 'ptv.seekInterval.v1';
 const SAVE_EVERY = 10000;
-
-function savedInterval() {
-  const n = Number(localStorage.getItem(INTERVAL_KEY));
-  return [5, 10, 15, 30].indexOf(n) >= 0 ? n : 10;
-}
 
 export interface OnDemandProps {
   ctrl: PlayerController;
@@ -53,7 +48,7 @@ export function OnDemandView(p: OnDemandProps) {
   const caps = snap.capabilities;
   const root = useRef<HTMLDivElement>(null);
   const [sheet, setSheet] = useState<SheetPage | null>(null);
-  const [interval, setIntervalState] = useState(savedInterval);
+  const interval = usePrefs().seekInterval;
   const pinned = snap.status === 'paused' || snap.status === 'error' || snap.status === 'ended' || !!sheet;
   const ui = useAutoHide(pinned);
 
@@ -110,10 +105,7 @@ export function OnDemandView(p: OnDemandProps) {
     ui.show();
   };
 
-  const setInterval = (s: number) => {
-    setIntervalState(s);
-    try { localStorage.setItem(INTERVAL_KEY, String(s)); } catch { /* ignore */ }
-  };
+  const setInterval = (s: number) => setPrefs({ seekInterval: s });
 
   const showControls = () => {
     ui.show();

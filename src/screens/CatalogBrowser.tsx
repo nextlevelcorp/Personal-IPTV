@@ -5,12 +5,16 @@ import type { Catalog, Category, SeriesItem, VodItem } from '../lib/types';
 import type { VodSource } from '../lib/source';
 import { continueWatching, getProgress } from '../lib/progress';
 import { focusFirst } from '../lib/spatialNav';
-import { SectionTabs, type Section } from '../components/SectionTabs';
-import { SettingsButton } from '../components/SettingsButton';
 import { Poster } from '../components/Poster';
+import { Keys } from '../lib/platform';
+import { favItems, toggleFavItem, useLibrary } from '../lib/library';
+import { lockedIds, useParental } from '../lib/parental';
+import { useUnlock } from '../components/PinDialog';
+import { LockIcon, StarIcon } from '../components/Icons';
 
 type Item = VodItem | SeriesItem;
 const ALL = '__all__';
+const FAV = '__fav__';
 const RESUME = '__resume__';
 const PAGE = 48;
 
@@ -20,11 +24,13 @@ interface Props {
   account: Account;
   paused: boolean;
   onOpen: (item: Item) => void;
-  onSection: (s: Section) => void;
-  onOpenSettings: () => void;
 }
 
-export function CatalogBrowser({ kind, source, account, paused, onOpen, onSection, onOpenSettings }: Props) {
+export function CatalogBrowser({ kind, source, account, paused, onOpen }: Props) {
+  const lib = useLibrary();
+  const parental = useParental();
+  const unlockGate = useUnlock();
+  const favKind = kind === 'movies' ? 'movie' : 'series';
   const [catalog, setCatalog] = useState<Catalog<Item> | null>(null);
   const [error, setError] = useState('');
   const [catId, setCatId] = useState<string>(ALL);
@@ -74,6 +80,14 @@ export function CatalogBrowser({ kind, source, account, paused, onOpen, onSectio
     return out;
   }, [catalog, kind, resumeTick]);
 
+  const locked = useMemo(() => lockedIds(catalog?.categories || []), [catalog, parental.hasPin, parental.unlocked]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Favourites: prefer the live catalog entry (fresh poster/rating), fall back to the saved snapshot.
+  const favs = useMemo<Item[]>(() => {
+    const byId = new Map((catalog?.items || []).map((i) => [i.id, i]));
+    return favItems(favKind).map((f) => byId.get(f.id) || f.item).filter((i) => !locked.has(i.categoryId));
+  }, [catalog, lib.items, favKind, locked]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const counts = useMemo(() => {
     const m = new Map<string, number>();
     for (const i of catalog?.items || []) m.set(i.categoryId, (m.get(i.categoryId) || 0) + 1);
@@ -84,21 +98,28 @@ export function CatalogBrowser({ kind, source, account, paused, onOpen, onSectio
     if (!catalog) return [];
     const base: Category[] = [];
     if (resumeItems.length) base.push({ id: RESUME, name: 'İzlemeye devam et' });
+    if (favs.length) base.push({ id: FAV, name: 'Favoriler' });
     base.push({ id: ALL, name: kind === 'movies' ? 'Tüm filmler' : 'Tüm diziler' });
     return base.concat(catalog.categories.filter((c) => counts.get(c.id)));
-  }, [catalog, counts, resumeItems.length, kind]);
+  }, [catalog, counts, resumeItems.length, favs.length, kind]);
+
+  useEffect(() => {
+    if (catalog && (!categories.some((c) => c.id === catId) || locked.has(catId))) setCatId(ALL);
+  }, [catalog, categories, catId, locked]);
 
   const items = useMemo<Item[]>(() => {
     if (!catalog) return [];
-    if (catId === RESUME) return resumeItems;
+    if (catId === RESUME) return resumeItems.filter((i) => !locked.has(i.categoryId));
+    if (catId === FAV) return favs;
+    if (locked.has(catId)) return [];
     if (catId === ALL) {
       // Newest first when the panel tells us when items were added.
-      const list = catalog.items.slice();
+      const list = locked.size ? catalog.items.filter((i) => !locked.has(i.categoryId)) : catalog.items.slice();
       if (kind === 'movies') list.sort((a, b) => ((b as VodItem).added || 0) - ((a as VodItem).added || 0));
       return list;
     }
     return catalog.items.filter((i) => i.categoryId === catId);
-  }, [catalog, catId, resumeItems, kind]);
+  }, [catalog, catId, resumeItems, favs, kind, locked]);
 
   useEffect(() => {
     if (catalog) focusFirst(root.current);
@@ -125,8 +146,12 @@ export function CatalogBrowser({ kind, source, account, paused, onOpen, onSectio
     return () => io.disconnect();
   }, [limit, items.length]);
 
-  const selectCategory = (id: string) => {
+  const selectCategory = (id: string, ask = false) => {
     if (id === catId) return;
+    if (locked.has(id)) {
+      if (ask) unlockGate.ask(() => selectCategory(id));
+      return;
+    }
     setCatId(id);
     setLimit(PAGE);
     grid.current?.scrollTo(0, 0);
@@ -138,6 +163,11 @@ export function CatalogBrowser({ kind, source, account, paused, onOpen, onSectio
   const onCategoryKey = (e: React.KeyboardEvent, id: string) => {
     if (e.key !== 'ArrowRight' && e.key !== 'Enter') return;
     window.clearTimeout(hoverTimer.current);
+    if (locked.has(id)) {
+      e.preventDefault();
+      if (e.key === 'Enter') selectCategory(id, true);
+      return;
+    }
     flushSync(() => selectCategory(id));
   };
 
@@ -157,10 +187,7 @@ export function CatalogBrowser({ kind, source, account, paused, onOpen, onSectio
   return (
     <div className="home" ref={root}>
       <aside className="rail">
-        <div className="rail-head">
-          <SectionTabs value={kind} onChange={onSection} />
-          <SettingsButton onClick={onOpenSettings} />
-        </div>
+        <h1 className="rail-title">{kind === 'movies' ? 'Filmler' : 'Diziler'}</h1>
         {account.kind === 'demo' && <p className="badge">Demo modu</p>}
         <nav className="categories" aria-label="Kategoriler">
           {categories.map((c) => (
@@ -169,13 +196,16 @@ export function CatalogBrowser({ kind, source, account, paused, onOpen, onSectio
               data-nav
               className={'category' + (c.id === catId ? ' selected' : '')}
               onFocus={() => onCategoryFocus(c.id)}
-              onClick={() => selectCategory(c.id)}
+              onClick={() => selectCategory(c.id, true)}
               onKeyDown={(e) => onCategoryKey(e, c.id)}
             >
+              {c.id === FAV && <StarIcon on />}
               <span className="category-name">{c.name}</span>
-              <span className="count">
-                {c.id === ALL ? catalog?.items.length : c.id === RESUME ? resumeItems.length : counts.get(c.id)}
-              </span>
+              {locked.has(c.id) ? <LockIcon /> : (
+                <span className="count">
+                  {c.id === ALL ? catalog?.items.filter((i) => !locked.has(i.categoryId)).length : c.id === RESUME ? resumeItems.length : c.id === FAV ? favs.length : counts.get(c.id)}
+                </span>
+              )}
             </button>
           ))}
         </nav>
@@ -208,9 +238,16 @@ export function CatalogBrowser({ kind, source, account, paused, onOpen, onSectio
                   data-nav
                   data-item-id={i.id}
                   onClick={() => open(i)}
+                  onKeyDown={(e) => {
+                    if (e.keyCode === Keys.RED) {
+                      e.preventDefault();
+                      toggleFavItem(favKind, i);
+                    }
+                  }}
                   onFocus={() => idx > limit - 12 && limit < items.length && setLimit((l) => l + PAGE)}
                 >
                   <Poster src={i.poster} title={i.name} progress={progressOf(i)} />
+                  {lib.items.some((f) => f.kind === favKind && f.id === i.id) && <span className="poster-fav" aria-label="Favori"><StarIcon on /></span>}
                   <span className="poster-title">{i.name}</span>
                   <span className="poster-meta">
                     {[i.year, i.rating ? '★ ' + i.rating.toFixed(1) : ''].filter(Boolean).join('   ')}
@@ -222,6 +259,7 @@ export function CatalogBrowser({ kind, source, account, paused, onOpen, onSectio
           </>
         )}
       </section>
+      {unlockGate.dialog}
     </div>
   );
 }

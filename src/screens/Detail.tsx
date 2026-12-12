@@ -5,9 +5,24 @@ import { continueWatching, fmtTime, getProgress, isFinished, resumeAt } from '..
 import { focusFirst } from '../lib/spatialNav';
 import { useBack } from '../lib/useBack';
 import { Poster } from '../components/Poster';
+import { StarIcon } from '../components/Icons';
+import { isFavItem, toggleFavItem, useLibrary, type FavKind } from '../lib/library';
+
+function FavButton({ kind, item }: { kind: FavKind; item: VodItem | SeriesItem }) {
+  useLibrary();
+  const on = isFavItem(kind, item.id);
+  return (
+    <button className={'pill fav-pill' + (on ? ' on' : '')} data-nav aria-pressed={on} onClick={() => toggleFavItem(kind, item)}>
+      <StarIcon on={on} /> {on ? 'Favorilerde' : 'Favorilere ekle'}
+    </button>
+  );
+}
 
 export function moviePlayable(source: VodSource, v: VodItem): Playable {
-  return { key: 'movie:' + v.streamId, kind: 'movie', title: v.name, subtitle: v.year, url: source.movieUrl(v), poster: v.poster };
+  return {
+    key: 'movie:' + v.streamId, kind: 'movie', title: v.name, subtitle: v.year, url: source.movieUrl(v), poster: v.poster,
+    ref: { streamId: v.streamId, ext: v.ext },
+  };
 }
 
 export function episodePlayable(source: VodSource, s: SeriesItem, e: Episode): Playable {
@@ -19,6 +34,7 @@ export function episodePlayable(source: VodSource, s: SeriesItem, e: Episode): P
     url: source.episodeUrl(e),
     poster: s.poster,
     seriesId: s.seriesId,
+    ref: { episodeId: e.episodeId, ext: e.ext },
   };
 }
 
@@ -79,6 +95,7 @@ export function MovieDetailView({
           ) : (
             <button className="primary-pill" data-nav data-nav-default onClick={() => onPlay(playable, 0)}>Oynat</button>
           )}
+          <FavButton kind="movie" item={item} />
         </div>
         {!d ? <div className="spinner small-spinner" aria-label="Yükleniyor" /> : (
           <>
@@ -155,6 +172,7 @@ export function SeriesDetailView({
               ) : queue.length ? (
                 <button className="primary-pill" data-nav data-nav-default onClick={() => play(0, 0)}>İlk bölümü oynat</button>
               ) : null}
+              <FavButton kind="series" item={item} />
             </div>
             {(d.plot || item.plot) && <p className="detail-plot">{d.plot || item.plot}</p>}
 

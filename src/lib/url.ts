@@ -30,3 +30,21 @@ export function redactUrl(raw: string): string {
 export function redactText(text: string): string {
   return String(text).replace(/https?:\/\/[^\s"'<>]+/gi, (m) => redactUrl(m));
 }
+
+/** "http://provider.example.com:8080" → "pro•••.com" (for account screens). */
+export function maskHost(server: string): string {
+  let host = server;
+  try {
+    host = new URL(/^https?:\/\//i.test(server) ? server : 'http://' + server).hostname;
+  } catch {
+    /* keep raw */
+  }
+  const dot = host.lastIndexOf('.');
+  const tail = dot > 0 && !/^\d+$/.test(host.slice(dot + 1)) ? host.slice(dot) : '';
+  return host.slice(0, Math.min(3, host.length - tail.length)) + '•••' + tail;
+}
+
+/** "kullanici" → "ku•••" */
+export function maskName(name: string): string {
+  return name.length <= 2 ? '•••' : name.slice(0, 2) + '•••';
+}

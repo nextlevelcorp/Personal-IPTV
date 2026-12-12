@@ -1,15 +1,22 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
 import { Login } from './screens/Login';
 import { Home } from './screens/Home';
 import { PlayerHost, type PlayerRequest } from './player/ui/PlayerHost';
 import { Settings } from './screens/Settings';
 import { CatalogBrowser } from './screens/CatalogBrowser';
-import { MovieDetailView, SeriesDetailView } from './screens/Detail';
-import type { Section } from './components/SectionTabs';
+import { MovieDetailView, SeriesDetailView, episodePlayable } from './screens/Detail';
+import { HomeScreen } from './screens/HomeScreen';
+import { SearchScreen } from './screens/SearchScreen';
+import { NavBar, type Section } from './components/SectionTabs';
+import { getPrefs } from './lib/prefs';
+import { pushRecentChannel } from './lib/library';
+import { useBack } from './lib/useBack';
+import { useNow } from './player/ui/hooks';
+import type { Progress } from './lib/progress';
 import { canRememberCredentials, clearAccount, loadAccount, saveAccount, saveLastChannel, type Account } from './lib/storage';
 import { DEMO_ONLY } from './lib/build';
 import { credsFromM3uUrl, loadLive, loadM3U } from './providers/xtream';
-import { vodSourceFor } from './lib/source';
+import { playableUrl, vodSourceFor } from './lib/source';
 import { focusFirst } from './lib/spatialNav';
 import { demoLibrary } from './lib/demo';
 import type { Channel, LiveLibrary, SeriesItem, VodItem } from './lib/types';
@@ -40,13 +47,22 @@ type State =
 type Detail = { type: 'movie'; item: VodItem } | { type: 'series'; item: SeriesItem } | null;
 
 const SECTION_KEY = 'ptv.section.v1';
+const SECTIONS: Section[] = ['home', 'live', 'movies', 'series', 'search', 'settings'];
+
+function startSection(): Section {
+  const pref = getPrefs().startScreen;
+  if (pref === 'home' || pref === 'live') return pref;
+  const saved = localStorage.getItem(SECTION_KEY) as Section | null;
+  return saved && SECTIONS.indexOf(saved) >= 0 && saved !== 'settings' ? saved : 'home';
+}
 
 export function App() {
   const [state, setState] = useState<State>(() => (startupAccount() ? { phase: 'loading' } : { phase: 'login' }));
-  const [section, setSectionState] = useState<Section>(() => (localStorage.getItem(SECTION_KEY) as Section) || 'live');
+  const [section, setSectionState] = useState<Section>(startSection);
   const [player, setPlayer] = useState<PlayerRequest | null>(null);
   const [detail, setDetail] = useState<Detail>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [notice, setNotice] = useState('');
+  const now = useNow(15000, !player);
 
   const connect = useCallback(async (account: Account, remember: boolean) => {
     setState({ phase: 'loading' });
@@ -85,17 +101,62 @@ export function App() {
 
   const playLive = useCallback((c: Channel) => {
     saveLastChannel(c.id);
+    pushRecentChannel(c.id);
     setPlayer({ kind: 'live', channel: c });
   }, []);
 
   const onPlayerRequest = useCallback((r: PlayerRequest) => {
-    if (r.kind === 'live') saveLastChannel(r.channel.id);
+    if (r.kind === 'live') {
+      saveLastChannel(r.channel.id);
+      pushRecentChannel(r.channel.id);
+    }
     setPlayer(r);
   }, []);
 
+  // "Continue watching" on the home screen. Episodes reopen with their whole
+  // series as the queue, so "next episode" keeps working.
+  const resume = useCallback(
+    async (p: Progress) => {
+      const url = playableUrl(source, p.item);
+      if (!url) {
+        setNotice('Bu içerik bu hesapta açılamıyor.');
+        return;
+      }
+      const item = { ...p.item, url };
+      if (item.kind === 'episode' && item.seriesId != null && source) {
+        try {
+          const s = { id: 'series:' + item.seriesId, seriesId: item.seriesId, name: item.title, poster: item.poster, categoryId: '' };
+          const d = await source.seriesDetail(s);
+          const queue = d.seasons.flatMap((x) => x.episodes.map((e) => episodePlayable(source, s, e)));
+          const index = queue.findIndex((q) => q.key === item.key);
+          if (index >= 0) {
+            setPlayer({ kind: 'vod', queue, index });
+            return;
+          }
+        } catch {
+          /* fall back to the single episode */
+        }
+      }
+      setPlayer({ kind: 'vod', queue: [item], index: 0 });
+    },
+    [source],
+  );
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = window.setTimeout(() => setNotice(''), 4000);
+    return () => window.clearTimeout(t);
+  }, [notice]);
+
+  const openItem = useCallback((kind: 'movie' | 'series', item: VodItem | SeriesItem) => {
+    setDetail(kind === 'movie' ? { type: 'movie', item: item as VodItem } : { type: 'series', item: item as SeriesItem });
+  }, []);
+
+  // Back on the remote from any section goes to the home screen first.
+  useBack(() => setSection('home'), state.phase === 'ready' && section !== 'home' && !player && !detail);
+
   const logout = useCallback(() => {
     clearAccount();
-    setSettingsOpen(false);
     setPlayer(null);
     setDetail(null);
     setState({ phase: 'login' });
@@ -111,35 +172,42 @@ export function App() {
     );
   }
 
-  const overlay = !!player || !!detail || settingsOpen;
+  const overlay = !!player || !!detail;
   const covered = !!player;
+  const ready = state;
+
+  let screen: ReactElement;
+  switch (section) {
+    case 'home':
+      screen = (
+        <HomeScreen library={ready.library} source={source} account={ready.account} paused={overlay}
+          onPlayChannel={playLive} onResume={resume} onOpen={openItem} onSection={setSection} />
+      );
+      break;
+    case 'live':
+      screen = <Home library={ready.library} account={ready.account} paused={overlay} onPlay={playLive} />;
+      break;
+    case 'movies':
+    case 'series':
+      screen = (
+        <CatalogBrowser key={section} kind={section} source={source} account={ready.account} paused={overlay}
+          onOpen={(item) => openItem(section === 'movies' ? 'movie' : 'series', item)} />
+      );
+      break;
+    case 'search':
+      screen = <SearchScreen library={ready.library} source={source} onPlayChannel={playLive} onOpen={openItem} />;
+      break;
+    default:
+      screen = <Settings account={ready.account} info={ready.library.info} onLogout={logout} />;
+  }
 
   return (
     <>
-      <div style={{ display: covered || detail ? 'none' : undefined }}>
-        {section === 'live' ? (
-          <Home
-            library={state.library}
-            account={state.account}
-            paused={overlay}
-            onPlay={playLive}
-            onOpenSettings={() => setSettingsOpen(true)}
-            onSection={setSection}
-          />
-        ) : (
-          <CatalogBrowser
-            key={section}
-            kind={section}
-            source={source}
-            account={state.account}
-            paused={overlay}
-            onOpen={(item) =>
-              setDetail(section === 'movies' ? { type: 'movie', item: item as VodItem } : { type: 'series', item: item as SeriesItem })
-            }
-            onSection={setSection}
-            onOpenSettings={() => setSettingsOpen(true)}
-          />
-        )}
+      <div className="app-shell" style={{ display: covered || detail ? 'none' : undefined }}>
+        <NavBar value={section} onChange={setSection}
+          clock={new Date(now).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} />
+        <main className={'app-main section-' + section}>{screen}</main>
+        {notice && <div className="toast" role="status">{notice}</div>}
       </div>
 
       {detail && source && (
@@ -169,14 +237,6 @@ export function App() {
           channels={state.library.channels}
           onRequest={onPlayerRequest}
           onClose={() => setPlayer(null)}
-        />
-      )}
-      {settingsOpen && (
-        <Settings
-          account={state.account}
-          info={state.library.info}
-          onClose={() => setSettingsOpen(false)}
-          onLogout={logout}
         />
       )}
     </>

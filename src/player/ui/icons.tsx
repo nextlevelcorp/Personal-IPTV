@@ -14,6 +14,11 @@ export const GearIcon = () => (
     {P('M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1l-.4-2.6h-3.9l-.4 2.6a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4L4.6 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.6h3.9l.4-2.6a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z')}
   </svg>
 );
+export const StarIcon = ({ on }: { on?: boolean }) => (
+  <svg viewBox="0 0 24 24" aria-hidden>
+    <path fill={on ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9Z" />
+  </svg>
+);
 export const GuideIcon = () => <svg viewBox="0 0 24 24" aria-hidden>{P('M4 5h16v2H4zM4 11h16v2H4zM4 17h10v2H4z')}</svg>;
 export const PipIcon = () => <svg viewBox="0 0 24 24" aria-hidden>{P('M3 5h18v14H3zm2 2v10h14V7zm6 4h7v5h-7z')}</svg>;
 export const FullIcon = () => <svg viewBox="0 0 24 24" aria-hidden>{P('M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z')}</svg>;

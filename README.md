@@ -7,6 +7,12 @@ Kişisel, ticari olmayan bir IPTV oynatıcı. Tek kod tabanı:
 
 Xtream Codes (sunucu, kullanıcı adı, şifre) ve M3U bağlantısı ile çalışır.
 
+Ana menü: **Ana Sayfa** (izlemeye devam et, favoriler, son izlenen kanallar, yeni filmler),
+**Canlı TV**, **Filmler**, **Diziler**, **Ara** (Türkçe karakterden bağımsız) ve **Ayarlar**
+(oynatma tercihleri, PIN'li ebeveyn kilidi, geçmiş/favori temizleme, maskeli hesap bilgisi).
+TV'de üstte menü çubuğu, iPhone'da altta sekme çubuğu vardır. Favoriler, geçmiş ve tercihler
+yalnızca cihazda tutulur; bunlarda akış adresi veya şifre saklanmaz.
+
 ## Kurulum rehberleri
 
 - [LG televizyona kurulum (adım adım)](docs/KURULUM-LG-TV.md)

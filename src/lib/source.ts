@@ -1,5 +1,5 @@
 import type { Account } from './storage';
-import type { Catalog, Episode, MovieDetail, SeriesDetail, SeriesItem, VodItem } from './types';
+import type { Catalog, Episode, MovieDetail, Playable, SeriesDetail, SeriesItem, VodItem } from './types';
 import {
   credsFromM3uUrl, episodeUrl, loadMovies, loadSeries, movieDetail, movieUrl, seriesDetail, type XtreamCreds,
 } from '../providers/xtream';
@@ -43,8 +43,13 @@ const demoSource: VodSource = {
   movieDetail: (v) =>
     Promise.resolve({ plot: v.name + ' — herkese açık bir test videosu. Oynatıcıyı denemek için kullanılır.', year: v.year }),
   seriesDetail: () => Promise.resolve(demoSeriesDetail),
-  movieUrl: (v) => (v as VodItem & { url: string }).url,
-  episodeUrl: (e) => (e as Episode & { url: string }).url,
+  // Saved snapshots (favourites, history) carry no URL: look it up again.
+  movieUrl: (v) =>
+    (v as VodItem & { url?: string }).url ||
+    (demoMovies.items as (VodItem & { url: string })[]).find((m) => m.streamId === v.streamId)?.url || '',
+  episodeUrl: (e) =>
+    (e as Episode & { url?: string }).url ||
+    (demoSeriesDetail.seasons.flatMap((s) => s.episodes) as (Episode & { url: string })[]).find((x) => x.episodeId === e.episodeId)?.url || '',
 };
 
 /** null = this account type has no movies/series (plain M3U lists). */
@@ -53,4 +58,13 @@ export function vodSourceFor(a: Account): VodSource | null {
   if (a.kind === 'xtream') return xtreamSource(a);
   const creds = credsFromM3uUrl(a.url);
   return creds ? xtreamSource(creds) : null;
+}
+
+/** URL for a saved item (history stores no URL when it would contain credentials). */
+export function playableUrl(source: VodSource | null, p: Playable): string | null {
+  if (p.url) return p.url;
+  if (!source || !p.ref) return null;
+  if (p.ref.streamId != null) return source.movieUrl({ streamId: p.ref.streamId, ext: p.ref.ext } as VodItem);
+  if (p.ref.episodeId) return source.episodeUrl({ episodeId: p.ref.episodeId, ext: p.ref.ext } as Episode);
+  return null;
 }

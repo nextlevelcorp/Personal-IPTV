@@ -1,7 +1,7 @@
 // Builds the LG webOS installer (.ipk) from dist-tv/ (vite --mode tv) + webos/service.
 // Usage: npm run package:webos   ->  build/com.personaliptv.app_<version>_all.ipk
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = new URL('..', import.meta.url).pathname;
@@ -12,6 +12,17 @@ const out = join(root, 'build');
 if (!existsSync(join(dist, 'index.html'))) {
   console.error('dist-tv/ is missing. Run "npm run build:tv" first.');
   process.exit(1);
+}
+
+// webOS 4.x runs Chromium 53: a regex it cannot parse breaks the whole app at
+// run time, and esbuild only turns such literals into RegExp() calls. Refuse them.
+for (const f of readdirSync(join(dist, 'assets')).filter((n) => n.endsWith('.js'))) {
+  const js = readFileSync(join(dist, 'assets', f), 'utf8');
+  const bad = ['\\p{', '\\P{', '(?<'].filter((t) => js.indexOf(t) >= 0);
+  if (bad.length) {
+    console.error(`dist-tv/assets/${f}: regex syntax that Chromium 53 cannot parse: ${bad.join(' ')}`);
+    process.exit(1);
+  }
 }
 
 // appinfo.json with the version from package.json
