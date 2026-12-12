@@ -1,4 +1,4 @@
-// Personel TV background service (runs on the TV, Node 8+ / CommonJS).
+// Personal TV background service (runs on the TV, Node 8+ / CommonJS).
 //
 // Why it exists: IPTV panels rarely send CORS headers, so the packaged web app
 // cannot read their API directly. This service opens a tiny HTTP server bound
@@ -19,7 +19,7 @@ var zlib = require('zlib');
 var crypto = require('crypto');
 var urlLib = require('url');
 
-var service = new Service('com.personeliptv.app.service');
+var service = new Service('com.personaliptv.app.service');
 
 var ALLOWED_PATH = /^\/(player_api\.php|get\.php|xmltv\.php|panel_api\.php)$/i;
 var MAX_BYTES = 80 * 1024 * 1024;

@@ -1,6 +1,6 @@
 {
-  "name": "Personel TV",
-  "short_name": "Personel TV",
+  "name": "Personal TV",
+  "short_name": "Personal TV",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

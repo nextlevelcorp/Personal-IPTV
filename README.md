@@ -1,4 +1,4 @@
-# Personel TV
+# Personal TV
 
 Kişisel, ticari olmayan bir IPTV oynatıcı. Tek kod tabanı:
 

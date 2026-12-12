@@ -8,7 +8,7 @@ import { getSettings } from './storage';
 // - In a browser it is a normal fetch, optionally through a relay the user owns
 //   (needed when the page is https:// and the provider is http://).
 
-const SERVICE_URI = 'luna://com.personeliptv.app.service/';
+const SERVICE_URI = 'luna://com.personaliptv.app.service/';
 
 interface LunaStart {
   returnValue: boolean;

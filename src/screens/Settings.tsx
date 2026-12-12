@@ -65,7 +65,7 @@ export function Settings({ account, info, onClose, onLogout }: Props) {
           <button className="danger" data-nav onClick={onLogout}>Çıkış yap ve bilgileri sil</button>
           <button className="secondary" data-nav data-nav-default onClick={onClose}>Kapat</button>
         </section>
-        <p className="fineprint">Personel TV {__APP_VERSION__} – Bilgiler yalnızca bu cihazda saklanır.</p>
+        <p className="fineprint">Personal TV {__APP_VERSION__} – Bilgiler yalnızca bu cihazda saklanır.</p>
       </div>
     </div>
   );
