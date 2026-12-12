@@ -1,0 +1,8 @@
+node_modules/
+dist/
+build/
+*.ipk
+.env
+.env.*
+tests/screenshots/
+tests/fixtures/

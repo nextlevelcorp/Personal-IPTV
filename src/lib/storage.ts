@@ -1,0 +1,52 @@
+// Everything is stored only on this device (localStorage). Nothing is sent
+// anywhere except to the IPTV provider the user configured.
+
+export type Account =
+  | { kind: 'xtream'; server: string; username: string; password: string }
+  | { kind: 'm3u'; url: string }
+  | { kind: 'demo' };
+
+export interface Settings {
+  /** Optional https relay the user owns, for iPhone / GitHub Pages with an http:// provider. */
+  relayUrl: string;
+}
+
+const KEY_ACCOUNT = 'ptv.account.v1';
+const KEY_SETTINGS = 'ptv.settings.v1';
+const KEY_LAST = 'ptv.lastChannel.v1';
+
+function read<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+function write(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* storage full or disabled: the app keeps working for this session */
+  }
+}
+
+export const loadAccount = () => read<Account | null>(KEY_ACCOUNT, null);
+export const saveAccount = (a: Account) => write(KEY_ACCOUNT, a);
+export const clearAccount = () => {
+  localStorage.removeItem(KEY_ACCOUNT);
+  localStorage.removeItem(KEY_LAST);
+};
+
+let settingsCache: Settings | null = null;
+export function getSettings(): Settings {
+  if (!settingsCache) settingsCache = { relayUrl: '', ...read<Partial<Settings>>(KEY_SETTINGS, {}) };
+  return settingsCache;
+}
+export function saveSettings(s: Settings) {
+  settingsCache = s;
+  write(KEY_SETTINGS, s);
+}
+
+export const loadLastChannel = () => read<string | null>(KEY_LAST, null);
+export const saveLastChannel = (id: string) => write(KEY_LAST, id);

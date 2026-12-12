@@ -1,0 +1,6 @@
+{
+  "name": "com.personeliptv.app.service",
+  "version": "0.2.0",
+  "description": "Fetches the IPTV provider API on behalf of the app (no CORS on TV)",
+  "main": "service.js"
+}

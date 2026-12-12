@@ -1,0 +1,26 @@
+name: LG TV package
+
+# Builds the .ipk installer on every push and attaches it to the run,
+# so it can be downloaded from the Actions tab without a local setup.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ipk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run package:webos
+      - uses: actions/upload-artifact@v4
+        with:
+          name: personel-tv-ipk
+          path: build/*.ipk

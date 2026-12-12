@@ -1,0 +1,190 @@
+// End-to-end smoke test: builds nothing, expects `dist/` to exist.
+// Starts a static server for dist/ and a fake Xtream panel, then drives the
+// app with Playwright using the keyboard (as a TV remote would) and touch layout.
+import http from 'node:http';
+import { readFile, mkdir } from 'node:fs/promises';
+import { extname, join } from 'node:path';
+import { createRequire } from 'node:module';
+import { startMock } from './mock-xtream.mjs';
+
+// Playwright comes from the project (npm i -D playwright) or a global install.
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+
+const root = new URL('../dist/', import.meta.url).pathname;
+const shots = new URL('./screenshots/', import.meta.url).pathname;
+await mkdir(shots, { recursive: true });
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const web = http.createServer(async (req, res) => {
+  const p = new URL(req.url, 'http://x').pathname;
+  try {
+    const body = await readFile(join(root, p === '/' ? 'index.html' : p));
+    res.writeHead(200, { 'Content-Type': types[extname(p)] || 'text/html' });
+    res.end(body);
+  } catch { res.writeHead(404); res.end(); }
+});
+await new Promise((r) => web.listen(4173, '127.0.0.1', r));
+const mock = await startMock(8089);
+
+let failures = 0;
+const check = (cond, msg) => { console.log((cond ? 'ok   ' : 'FAIL ') + msg); if (!cond) failures++; };
+
+const browser = await chromium.launch();
+try {
+  // ---- TV layout, remote-style keyboard navigation ----
+  const tv = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  const errors = [];
+  tv.on('pageerror', (e) => errors.push(e.message));
+  await tv.goto('http://127.0.0.1:4173/?tv=1');
+  await tv.waitForSelector('.login-card');
+  await tv.screenshot({ path: shots + 'tv-login.png' });
+
+  // wrong password shows a clear error
+  await tv.fill('input[type=url]', '127.0.0.1:8089');
+  await tv.fill('input[autocomplete=username]', 'test');
+  await tv.fill('input[type=password]', 'wrong');
+  await tv.click('button[type=submit]');
+  await tv.waitForSelector('.error');
+  check((await tv.textContent('.error')).includes('hatalı'), 'wrong password shows an error');
+
+  await tv.fill('input[type=url]', '127.0.0.1:8089');
+  await tv.fill('input[autocomplete=username]', 'test');
+  await tv.fill('input[type=password]', 'secret');
+  await tv.click('button[type=submit]');
+  await tv.waitForSelector('.channel');
+  check((await tv.locator('.category').count()) === 4, 'categories listed (all + 3)');
+  check((await tv.locator('.channel').count()) === 60, 'first page of 60 channels rendered');
+  check((await tv.textContent('.rail')).includes('Abonelik'), 'subscription end date shown');
+
+  // remote: arrows move focus without touching the mouse
+  await tv.mouse.move(5, 1075);
+  await tv.locator('.category').first().focus();
+  await tv.keyboard.press('ArrowDown');
+  await tv.keyboard.press('ArrowRight');
+  await tv.keyboard.press('ArrowDown');
+  const focused = await tv.evaluate(() => document.activeElement?.className || '');
+  check(/channel/.test(focused), 'arrow keys move focus from categories into channels (' + focused + ')');
+  await tv.waitForTimeout(400);
+  await tv.screenshot({ path: shots + 'tv-home.png' });
+
+  // open the player on a focused channel with Enter
+  await tv.locator('.channel').nth(2).focus();
+  await tv.keyboard.press('Enter');
+  await tv.waitForSelector('.player');
+  await tv.waitForTimeout(800);
+  check((await tv.textContent('.player-bar h2')).length > 0, 'player shows the channel name');
+  check((await tv.textContent('.player-bar')).includes('Akşam Haberleri'), 'player shows now-playing EPG');
+  const before = await tv.textContent('.now-num');
+  await tv.keyboard.press('ArrowDown');
+  await tv.waitForTimeout(300);
+  check((await tv.textContent('.now-num')) !== before, 'down key changes channel in the player');
+  await tv.screenshot({ path: shots + 'tv-player.png' });
+  await tv.keyboard.press('Escape'); // hide UI
+  await tv.keyboard.press('Escape'); // close player
+  await tv.waitForSelector('.player', { state: 'detached' });
+  check(true, 'back closes the player');
+  check(errors.length === 0, 'no page errors on TV ' + errors.join(' | '));
+
+  // credentials survive a reload (remembered on this device only)
+  await tv.reload();
+  await tv.waitForSelector('.channel');
+  check(true, 'saved login restores the channel list after reload');
+
+  // ---- Movies: browse, detail, player, resume ----
+  await tv.click('[data-section=movies]');
+  await tv.waitForSelector('.poster-card');
+  check((await tv.locator('.poster-card').count()) === 30, 'movies grid lists 30 films');
+  await tv.locator('.poster-card').first().focus();
+  await tv.waitForTimeout(400);
+  await tv.screenshot({ path: shots + 'tv-movies.png' });
+  await tv.keyboard.press('Enter');
+  await tv.waitForSelector('.detail .primary-pill');
+  await tv.waitForSelector('.detail-plot');
+  check((await tv.textContent('.detail')).includes('Test Yönetmen'), 'movie detail shows director and plot');
+  await tv.screenshot({ path: shots + 'tv-movie-detail.png' });
+  await tv.click('.detail .primary-pill');
+  await tv.waitForSelector('.vod');
+  await tv.waitForFunction(() => { const v = document.querySelector('video'); return v && v.currentTime > 1; }, null, { timeout: 15000 });
+  check(true, 'movie starts playing');
+  const t0 = await tv.evaluate(() => document.querySelector('video').currentTime);
+  await tv.keyboard.press('Escape'); // hide controls
+  await tv.waitForTimeout(400);
+  await tv.keyboard.press('ArrowRight'); // controls hidden: right = +10 s
+  await tv.keyboard.press('ArrowRight');
+  await tv.waitForTimeout(300);
+  const t1 = await tv.evaluate(() => document.querySelector('video').currentTime);
+  check(t1 - t0 >= 18, `right key skips forward 2x10 s (${t0.toFixed(1)} -> ${t1.toFixed(1)})`);
+  await tv.keyboard.press('Escape'); // hide controls again
+  await tv.waitForTimeout(400);
+  await tv.keyboard.press('ArrowDown'); // show controls, focus play button
+  await tv.waitForTimeout(200);
+  check(await tv.evaluate(() => document.activeElement?.classList.contains('ctl-main')), 'down shows controls and focuses play');
+  await tv.click('.vod-controls .pill >> nth=0'); // speed
+  await tv.waitForSelector('.menu');
+  await tv.click('.menu-item >> text=1.5x');
+  check(await tv.evaluate(() => document.querySelector('video').playbackRate === 1.5), 'speed menu sets 1.5x');
+  await tv.waitForTimeout(500);
+  await tv.screenshot({ path: shots + 'tv-vod-player.png' });
+  await tv.evaluate(() => document.querySelector('video').pause());
+  await tv.keyboard.press('Escape'); // paused: back closes the player
+  await tv.waitForSelector('.vod', { state: 'detached' });
+  await tv.waitForSelector('.detail .primary-pill');
+  check((await tv.textContent('.detail .primary-pill')).startsWith('Devam et'), 'detail offers "Devam et" after watching');
+  await tv.click('.detail .primary-pill');
+  await tv.waitForFunction(() => { const v = document.querySelector('video'); return v && v.currentTime > 15; }, null, { timeout: 15000 });
+  check(true, 'resume starts from the saved position');
+  await tv.evaluate(() => document.querySelector('video').pause());
+  await tv.keyboard.press('Escape');
+  await tv.waitForSelector('.vod', { state: 'detached' });
+  await tv.keyboard.press('Escape'); // close detail
+  await tv.waitForSelector('.detail', { state: 'detached' });
+  await tv.waitForSelector('text=İzlemeye devam et');
+  check(true, 'continue-watching category appears');
+
+  // ---- Series: seasons, episodes, up-next ----
+  await tv.click('[data-section=series]');
+  await tv.waitForSelector('.poster-card');
+  await tv.click('.poster-card');
+  await tv.waitForSelector('.episode');
+  check((await tv.locator('.season-tabs button').count()) === 2, 'series shows 2 seasons');
+  check((await tv.locator('.episode').count()) === 3, 'season 1 lists 3 episodes');
+  await tv.screenshot({ path: shots + 'tv-series.png' });
+  await tv.click('.episode >> nth=1');
+  await tv.waitForSelector('.vod');
+  await tv.waitForFunction(() => { const v = document.querySelector('video'); return v && v.duration > 0 && v.currentTime > 0.5; }, null, { timeout: 15000 });
+  await tv.evaluate(() => { const v = document.querySelector('video'); v.currentTime = v.duration - 12; });
+  await tv.waitForSelector('.up-next', { timeout: 8000 });
+  check((await tv.textContent('.up-next')).includes('3. Bölüm'), 'up-next card offers episode 3');
+  await tv.screenshot({ path: shots + 'tv-up-next.png' });
+  await tv.click('.up-next .pill.solid');
+  await tv.waitForFunction(() => document.querySelector('.top-title p')?.textContent?.includes('3. Bölüm'));
+  await tv.waitForFunction(() => { const v = document.querySelector('video'); return v && v.currentTime > 0.5; }, null, { timeout: 15000 });
+  check(true, 'next episode starts');
+  await tv.evaluate(() => document.querySelector('video').pause());
+  await tv.keyboard.press('Escape');
+  await tv.waitForSelector('.vod', { state: 'detached' });
+  check(errors.length === 0, 'no page errors in movies/series ' + errors.join(' | '));
+
+  // ---- Phone layout, demo mode ----
+  const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+  await phone.goto('http://127.0.0.1:4173/');
+  await phone.waitForSelector('.login-card');
+  await phone.screenshot({ path: shots + 'phone-login.png' });
+  await phone.click('text=Hesap olmadan demo yayınlarla dene');
+  await phone.waitForSelector('.channel');
+  check((await phone.locator('.channel').count()) === 4, 'demo mode lists 4 test channels');
+  await phone.screenshot({ path: shots + 'phone-home.png' });
+  await phone.click('[data-section=movies]');
+  await phone.waitForSelector('.poster-card');
+  check((await phone.locator('.poster-card').count()) === 3, 'demo mode lists 3 test films');
+  await phone.screenshot({ path: shots + 'phone-movies.png' });
+  await phone.click('.poster-card >> nth=0');
+  await phone.waitForSelector('.detail .primary-pill');
+  await phone.screenshot({ path: shots + 'phone-detail.png' });
+} finally {
+  await browser.close();
+  web.close();
+  mock.close();
+}
+if (failures) { console.error(`\n${failures} check(s) failed`); process.exit(1); }
+console.log('\nAll checks passed');

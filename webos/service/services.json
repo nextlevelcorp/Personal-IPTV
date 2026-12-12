@@ -1,0 +1,7 @@
+{
+  "id": "com.personeliptv.app.service",
+  "description": "Personel TV network helper",
+  "services": [
+    { "name": "com.personeliptv.app.service", "description": "Personel TV network helper" }
+  ]
+}
