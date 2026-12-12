@@ -1,5 +1,6 @@
 /* Personal TV – light, paper-white surfaces, one blue accent, tvOS-style lift on focus.
-   Written for Chromium 68 (webOS 5): no flex `gap`, no `inset`, no `aspect-ratio`. */
+   Works down to Chromium 53 (webOS 4.x, 2018-2019 TVs): no flex `gap`, no `inset`, no `aspect-ratio`;
+   grid and env() have fallbacks (see the @supports block and vite.config.ts). */
 
 :root {
   --bg: #f5f5f7;
@@ -406,3 +407,13 @@ html:not(.is-tv) :focus-visible { outline: 3px solid var(--accent); outline-offs
 .check-row { display: flex; align-items: center; margin-top: 1rem; font-weight: 500; cursor: pointer; }
 .check-row input { width: 1.3rem; height: 1.3rem; margin: 0 0.7rem 0 0; accent-color: var(--accent); }
 .is-tv .check-row input:focus { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+/* ---------- Chromium 53 (webOS 4.x) fallbacks: no CSS grid ---------- */
+@supports not (display: grid) {
+  .poster-grid { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: flex-start; }
+  .poster-grid > * { width: calc((100% - 5 * 1.6rem) / 6); margin: 0 1.6rem 1.8rem 0; }
+  .poster-grid > *:nth-child(6n) { margin-right: 0; }
+  .facts { display: block; overflow: hidden; }
+  .facts dt { float: left; clear: left; width: 10rem; margin-bottom: 0.45rem; }
+  .facts dd { margin: 0 0 0.45rem 11.2rem; }
+}

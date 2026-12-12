@@ -21,7 +21,8 @@ export function selectAdapter(video: HTMLVideoElement): PlaybackAdapter {
   if (isWebOS) return new WebOSAdapter(video);
   const nativeHls = video.canPlayType('application/vnd.apple.mpegurl') !== '';
   if (isApple() && nativeHls) return new SafariAdapter(video);
-  const mse = typeof window !== 'undefined' && ('MediaSource' in window || 'ManagedMediaSource' in window);
+  // The TV build never ships hls.js (the TV plays HLS natively).
+  const mse = import.meta.env.MODE !== 'tv' && typeof window !== 'undefined' && ('MediaSource' in window || 'ManagedMediaSource' in window);
   if (mse) return new HlsJsAdapter(video);
   if (nativeHls) return new SafariAdapter(video);
   return new NativeAdapter(video);

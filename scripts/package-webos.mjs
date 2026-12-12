@@ -1,4 +1,4 @@
-// Builds the LG webOS installer (.ipk) from dist/ + webos/service.
+// Builds the LG webOS installer (.ipk) from dist-tv/ (vite --mode tv) + webos/service.
 // Usage: npm run package:webos   ->  build/com.personaliptv.app_<version>_all.ipk
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -6,11 +6,11 @@ import { join } from 'node:path';
 
 const root = new URL('..', import.meta.url).pathname;
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-const dist = join(root, 'dist');
+const dist = join(root, 'dist-tv');
 const out = join(root, 'build');
 
 if (!existsSync(join(dist, 'index.html'))) {
-  console.error('dist/ is missing. Run "npm run build" first.');
+  console.error('dist-tv/ is missing. Run "npm run build:tv" first.');
   process.exit(1);
 }
 

@@ -1,13 +1,14 @@
 {
   "name": "personal-iptv",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
-    "package:webos": "npm run build && node scripts/package-webos.mjs",
+    "build:tv": "tsc --noEmit && vite build --mode tv",
+    "package:webos": "npm run build:tv && node scripts/package-webos.mjs",
     "test": "vitest run",
     "test:e2e": "node tests/smoke.mjs"
   },

@@ -11,7 +11,18 @@ import { startMock } from './mock-xtream.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 
-const root = new URL('../dist/', import.meta.url).pathname;
+// SMOKE_DIST=dist-tv tests the TV build; SMOKE_LEGACY=1 removes the browser APIs
+// that LG webOS 4.x (Chromium 53) lacks, so the polyfills and fallbacks are exercised.
+const root = new URL(`../${process.env.SMOKE_DIST || 'dist'}/`, import.meta.url).pathname;
+const legacy = process.env.SMOKE_LEGACY === '1';
+const stripModernApis = () => {
+  for (const k of ['PointerEvent', 'AbortController', 'queueMicrotask', 'structuredClone', 'ResizeObserver']) delete window[k];
+  for (const k of ['fromEntries', 'values', 'entries']) delete Object[k];
+  for (const k of ['flat', 'flatMap', 'at']) delete Array.prototype[k];
+  for (const k of ['padStart', 'padEnd', 'replaceAll']) delete String.prototype[k];
+  delete Promise.allSettled;
+  delete Promise.prototype.finally;
+};
 const shots = new URL('./screenshots/', import.meta.url).pathname;
 await mkdir(shots, { recursive: true });
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
@@ -30,9 +41,15 @@ let failures = 0;
 const check = (cond, msg) => { console.log((cond ? 'ok   ' : 'FAIL ') + msg); if (!cond) failures++; };
 
 const browser = await chromium.launch();
+if (legacy) console.log('(legacy mode: Chromium 53 APIs only)');
+const newPage = async (opts) => {
+  const page = await browser.newPage(opts);
+  if (legacy) await page.addInitScript(stripModernApis);
+  return page;
+};
 try {
   // ---- TV layout, remote-style keyboard navigation ----
-  const tv = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  const tv = await newPage({ viewport: { width: 1920, height: 1080 } });
   const errors = [];
   tv.on('pageerror', (e) => errors.push(e.message));
   await tv.goto('http://127.0.0.1:4173/?tv=1');
@@ -83,7 +100,7 @@ try {
   // the mock panel has no live HLS: the error card must say so and offer actions
   await tv.waitForSelector('.player-error .pill');
   const liveErr = await tv.textContent('.player-error');
-  check(/bulunamadı|bağlanılamıyor/.test(liveErr), 'live error card explains the problem (' + liveErr + ')');
+  check(/bulunamadı|bağlanılamıyor|oynatılamıyor/.test(liveErr), 'live error card explains the problem (' + liveErr + ')');
   check(!(await tv.textContent('.player')).includes('Hız'), 'live player shows no speed control');
   // digits jump to a channel number
   await tv.keyboard.press('7');
@@ -191,7 +208,7 @@ try {
   check(errors.length === 0, 'no page errors in movies/series ' + errors.join(' | '));
 
   // ---- Phone layout, demo mode ----
-  const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+  const phone = await newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
   await phone.goto('http://127.0.0.1:4173/');
   await phone.waitForSelector('.login-card');
   check((await phone.locator('input[name=remember]').count()) === 0, 'phone never offers to store credentials');
