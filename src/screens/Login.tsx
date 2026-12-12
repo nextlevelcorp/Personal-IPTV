@@ -46,7 +46,7 @@ export function Login({ error, onSubmit }: { error?: string; onSubmit: (a: Accou
     <main className="login">
       <form className="login-card" ref={root} onSubmit={submit} data-nav-scope noValidate>
         <img className="login-icon" src="./largeIcon.png" alt="" width={72} height={72} />
-        <h1>Personel TV</h1>
+        <h1>Personal TV</h1>
         <p className="muted">IPTV sağlayıcının verdiği bilgilerle giriş yap.</p>
 
         <div className="segmented" role="tablist">

@@ -1,5 +1,5 @@
 // Builds the LG webOS installer (.ipk) from dist/ + webos/service.
-// Usage: npm run package:webos   ->  build/com.personeliptv.app_<version>_all.ipk
+// Usage: npm run package:webos   ->  build/com.personaliptv.app_<version>_all.ipk
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

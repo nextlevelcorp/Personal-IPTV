@@ -1,4 +1,4 @@
-# Personel TV'yi LG televizyona kurma
+# Personal TV'yi LG televizyona kurma
 
 Bu rehber, hiç kod bilgisi olmadan uygulamayı LG webOS televizyonuna kurman için yazıldı.
 İlk kurulum yaklaşık 30–45 dakika sürer. Sonraki güncellemeler 2–3 dakika.
@@ -43,8 +43,8 @@ Uygulamanın TV kurulum dosyası (`.ipk`) her güncellemede GitHub tarafından o
 
 1. **https://github.com/nextlevelcorp/Personal-IPTV/actions/workflows/webos-package.yml** adresine git.
 2. En üstteki yeşil tikli çalışmaya tıkla.
-3. Sayfanın altındaki **Artifacts** bölümünden **personel-tv-ipk** dosyasını indir.
-4. İnen zip dosyasını aç. İçinden `com.personeliptv.app_..._all.ipk` dosyası çıkacak.
+3. Sayfanın altındaki **Artifacts** bölümünden **personal-tv-ipk** dosyasını indir.
+4. İnen zip dosyasını aç. İçinden `com.personaliptv.app_..._all.ipk` dosyası çıkacak.
 
 ## Adım 4: Kurulum programını yükle (bilgisayarda, 5 dk)
 
@@ -68,7 +68,7 @@ En kolay yol, komut yazmadan çalışan **webOS Dev Manager** programı.
 
 1. webOS Dev Manager'da **Apps** sekmesine geç.
 2. **Install** (veya **+**) düğmesine bas ve 3. adımda çıkardığın `.ipk` dosyasını seç.
-3. Kurulum bitince televizyonun uygulama listesinde **Personel TV** görünür.
+3. Kurulum bitince televizyonun uygulama listesinde **Personal TV** görünür.
 4. Uygulamayı aç, sağlayıcının verdiği **sunucu adresi, kullanıcı adı ve şifre** ile giriş yap.
 
 Kumanda ile kullanım:
@@ -120,8 +120,8 @@ Bilgisayarında Node.js varsa:
 npm install -g @webos-tools/cli
 ares-setup-device --add tv --info "{'host':'TV_IP_ADRESI','port':'9922','username':'prisoner'}"
 ares-novacom --device tv --getkey     # passphrase sorulur
-ares-install --device tv com.personeliptv.app_0.1.0_all.ipk
-ares-launch --device tv com.personeliptv.app
+ares-install --device tv com.personaliptv.app_0.1.0_all.ipk
+ares-launch --device tv com.personaliptv.app
 ```
 
 ## Güvenlik notları

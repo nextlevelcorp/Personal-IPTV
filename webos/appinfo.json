@@ -1,10 +1,10 @@
 {
-  "id": "com.personeliptv.app",
+  "id": "com.personaliptv.app",
   "version": "0.1.0",
-  "vendor": "Personel",
+  "vendor": "Personal",
   "type": "web",
   "main": "index.html",
-  "title": "Personel TV",
+  "title": "Personal TV",
   "icon": "icon.png",
   "largeIcon": "largeIcon.png",
   "bgColor": "#1c1c1e",

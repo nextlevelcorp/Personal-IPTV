@@ -22,5 +22,5 @@ jobs:
       - run: npm run package:webos
       - uses: actions/upload-artifact@v4
         with:
-          name: personel-tv-ipk
+          name: personal-tv-ipk
           path: build/*.ipk
