@@ -36,3 +36,73 @@ export interface EpgEntry {
   end: Date;
   description?: string;
 }
+
+export interface VodItem {
+  id: string;
+  streamId: number;
+  name: string;
+  poster?: string;
+  categoryId: string;
+  rating?: number;
+  year?: string;
+  ext: string;
+  added?: number;
+}
+
+export interface SeriesItem {
+  id: string;
+  seriesId: number;
+  name: string;
+  poster?: string;
+  categoryId: string;
+  rating?: number;
+  year?: string;
+  plot?: string;
+}
+
+export interface Episode {
+  id: string;
+  episodeId: string;
+  season: number;
+  num: number;
+  title: string;
+  ext: string;
+  plot?: string;
+  still?: string;
+  durationSec?: number;
+}
+
+export interface SeriesDetail {
+  plot?: string;
+  genre?: string;
+  cast?: string;
+  backdrop?: string;
+  seasons: { season: number; name: string; episodes: Episode[] }[];
+}
+
+export interface MovieDetail {
+  plot?: string;
+  genre?: string;
+  cast?: string;
+  director?: string;
+  durationSec?: number;
+  backdrop?: string;
+  year?: string;
+}
+
+/** Something the player can play. Live channels have no duration. */
+export interface Playable {
+  key: string; // stable id for resume, e.g. "movie:123", "ep:456", "live:x789"
+  kind: 'live' | 'movie' | 'episode';
+  title: string;
+  subtitle?: string;
+  url: string;
+  poster?: string;
+  /** For episodes: the series it belongs to, so "continue watching" can reopen it. */
+  seriesId?: number;
+}
+
+export interface Catalog<T> {
+  categories: Category[];
+  items: T[];
+}

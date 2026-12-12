@@ -1,5 +1,28 @@
 // A fake Xtream Codes panel for local tests. No real provider is contacted.
 import http from 'node:http';
+import { existsSync, statSync, createReadStream } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+
+const VIDEO = new URL('./fixtures/sample.webm', import.meta.url).pathname;
+function ensureVideo() {
+  if (existsSync(VIDEO)) return;
+  execFileSync('mkdir', ['-p', new URL('./fixtures/', import.meta.url).pathname]);
+  execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=24', '-f', 'lavfi', '-i', 'sine=frequency=440',
+    '-t', '90', '-c:v', 'libvpx', '-b:v', '80k', '-deadline', 'realtime', '-c:a', 'libvorbis', '-b:a', '48k', '-shortest', VIDEO]);
+}
+
+function sendVideo(req, res) {
+  const size = statSync(VIDEO).size;
+  const m = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '');
+  if (m) {
+    const start = Number(m[1]);
+    const end = m[2] ? Number(m[2]) : size - 1;
+    res.writeHead(206, { 'Content-Type': 'video/webm', 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 });
+    return createReadStream(VIDEO, { start, end }).pipe(res);
+  }
+  res.writeHead(200, { 'Content-Type': 'video/webm', 'Accept-Ranges': 'bytes', 'Content-Length': size });
+  createReadStream(VIDEO).pipe(res);
+}
 
 const cats = [
   { category_id: '1', category_name: 'Ulusal' },
@@ -16,10 +39,28 @@ const streams = Array.from({ length: 140 }, (_, i) => ({
   category_id: String((i % 3) + 1),
 }));
 
+const vodCats = [{ category_id: '10', category_name: 'Aksiyon' }, { category_id: '11', category_name: 'Komedi' }];
+const vods = Array.from({ length: 30 }, (_, i) => ({
+  stream_id: 5000 + i, name: `Film ${i + 1}`, stream_icon: '', category_id: i % 2 ? '11' : '10',
+  rating: (5 + (i % 5)).toString(), container_extension: 'webm', added: String(1700000000 + i * 1000),
+}));
+const seriesCats = [{ category_id: '20', category_name: 'Yerli diziler' }];
+const series = [{ series_id: 77, name: 'Örnek Dizi', cover: '', category_id: '20', rating: '8.4', plot: 'Test için bir dizi.', releaseDate: '2024-01-01' }];
+const seriesInfo = {
+  info: { plot: 'Test için iki sezonluk dizi.', genre: 'Dram' },
+  seasons: [{ season_number: 1, name: '1. Sezon' }, { season_number: 2, name: '2. Sezon' }],
+  episodes: {
+    1: [1, 2, 3].map((n) => ({ id: String(900 + n), episode_num: n, title: `Bölüm ${n}`, container_extension: 'webm', season: 1, info: { duration_secs: 90, plot: `Birinci sezon ${n}. bölüm.` } })),
+    2: [1, 2].map((n) => ({ id: String(910 + n), episode_num: n, title: `Yeni sezon ${n}`, container_extension: 'webm', season: 2, info: { duration_secs: 90 } })),
+  },
+};
+
 export function startMock(port = 8089) {
+  ensureVideo();
   const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
     res.setHeader('Access-Control-Allow-Origin', '*');
+    if (/^\/(movie|series)\/test\/secret\/\d+\.webm$/.test(u.pathname)) return sendVideo(req, res);
     if (u.pathname !== '/player_api.php') { res.writeHead(404); return res.end(); }
     const ok = u.searchParams.get('username') === 'test' && u.searchParams.get('password') === 'secret';
     const action = u.searchParams.get('action');
@@ -32,6 +73,12 @@ export function startMock(port = 8089) {
     if (!ok) return res.end('[]');
     if (action === 'get_live_categories') return res.end(JSON.stringify(cats));
     if (action === 'get_live_streams') return res.end(JSON.stringify(streams));
+    if (action === 'get_vod_categories') return res.end(JSON.stringify(vodCats));
+    if (action === 'get_vod_streams') return res.end(JSON.stringify(vods));
+    if (action === 'get_vod_info') return res.end(JSON.stringify({ info: { plot: 'Kısa bir test filmi.', genre: 'Aksiyon', director: 'Test Yönetmen', cast: 'Oyuncu A, Oyuncu B', duration_secs: 90, releasedate: '2023-05-01' } }));
+    if (action === 'get_series_categories') return res.end(JSON.stringify(seriesCats));
+    if (action === 'get_series') return res.end(JSON.stringify(series));
+    if (action === 'get_series_info') return res.end(JSON.stringify(seriesInfo));
     if (action === 'get_short_epg') {
       const now = Math.floor(Date.now() / 1000);
       const b = (s) => Buffer.from(s).toString('base64');

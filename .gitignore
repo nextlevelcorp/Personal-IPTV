@@ -5,3 +5,4 @@ build/
 .env
 .env.*
 tests/screenshots/
+tests/fixtures/

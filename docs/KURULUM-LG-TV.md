@@ -81,6 +81,16 @@ Kumanda ile kullanım:
 | CH + / CH − | Önceki / sonraki kanal |
 | Geri | Önce bilgi çubuğunu gizler, sonra kanal listesine döner |
 
+Film ve dizi izlerken:
+
+| Tuş | Ne yapar |
+| --- | --- |
+| Sağ / Sol | 10 saniye ileri / geri (basılı tuttukça devam eder) |
+| ⏩ / ⏪ | 30 saniye ileri / geri |
+| OK veya ▶︎⏸ | Oynat / duraklat |
+| Aşağı | Kontrolleri açar: hız, altyazı, ses dili, sonraki bölüm |
+| Geri | Kontrolleri gizler, sonra çıkar. Kaldığın yer otomatik kaydedilir |
+
 ---
 
 ## Güncelleme nasıl yapılır?
