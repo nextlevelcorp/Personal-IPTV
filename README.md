@@ -25,9 +25,11 @@ Adrese `?tv=1` eklersen televizyon görünümü ve kumanda (yön tuşları) davr
 npm install
 npm run dev            # http://localhost:5173
 npm run build          # dist/
+npm run build:tv       # dist-tv/ (webOS 4.x+ / Chromium 53 için klasik script)
 npm run package:webos  # build/*.ipk (LG TV kurulum dosyası)
 npm test               # Vitest birim testleri
 npm run test:e2e       # Playwright duman testi (dist/ gerekir)
+SMOKE_DIST=dist-tv SMOKE_LEGACY=1 npm run test:e2e  # TV yapısı, Chromium 53 API'leriyle
 ```
 
 Yapı:

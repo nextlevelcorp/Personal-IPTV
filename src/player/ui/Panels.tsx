@@ -48,20 +48,16 @@ export function Timeline(props: {
         aria-valuemax={Math.round(max)}
         aria-valuenow={Math.round(at)}
         aria-valuetext={label(at)}
-        onPointerDown={(e) => {
-          if (props.disabled) return;
-          e.currentTarget.setPointerCapture(e.pointerId);
-          setDrag(toTime(e.clientX, e.currentTarget));
-        }}
-        onPointerMove={(e) => {
-          if (drag != null) setDrag(toTime(e.clientX, e.currentTarget));
-        }}
-        onPointerUp={(e) => {
-          if (drag == null) return;
-          props.onSeek(toTime(e.clientX, e.currentTarget));
-          setDrag(null);
-        }}
-        onPointerCancel={() => setDrag(null)}
+        {...dragHandlers({
+          down: (x, el) => !props.disabled && setDrag(toTime(x, el)),
+          move: (x, el) => drag != null && setDrag(toTime(x, el)),
+          up: (x, el) => {
+            if (drag == null) return;
+            props.onSeek(toTime(x, el));
+            setDrag(null);
+          },
+          cancel: () => setDrag(null),
+        })}
       >
         <div className="track">
           <div className="buf" style={{ transform: `scaleX(${frac(props.buffered)})` }} />
@@ -77,6 +73,32 @@ export function Timeline(props: {
       <span className="t">{props.right}</span>
     </div>
   );
+}
+
+/**
+ * Pointer events where the browser has them; mouse events on webOS 4.x
+ * (Chromium 53), where the Magic Remote is a mouse.
+ */
+const HAS_POINTER = typeof window !== 'undefined' && 'PointerEvent' in window;
+type XY = (clientX: number, el: HTMLElement) => void;
+export function dragHandlers(h: { down: XY; move: XY; up: XY; cancel: () => void }) {
+  if (HAS_POINTER) {
+    return {
+      onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        h.down(e.clientX, e.currentTarget);
+      },
+      onPointerMove: (e: React.PointerEvent<HTMLElement>) => h.move(e.clientX, e.currentTarget),
+      onPointerUp: (e: React.PointerEvent<HTMLElement>) => h.up(e.clientX, e.currentTarget),
+      onPointerCancel: h.cancel,
+    };
+  }
+  return {
+    onMouseDown: (e: React.MouseEvent<HTMLElement>) => h.down(e.clientX, e.currentTarget),
+    onMouseMove: (e: React.MouseEvent<HTMLElement>) => h.move(e.clientX, e.currentTarget),
+    onMouseUp: (e: React.MouseEvent<HTMLElement>) => h.up(e.clientX, e.currentTarget),
+    onMouseLeave: h.cancel,
+  };
 }
 
 // ---------------------------------------------------------------- status

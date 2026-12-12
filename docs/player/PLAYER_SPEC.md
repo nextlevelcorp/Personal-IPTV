@@ -317,6 +317,11 @@ satırına dokunmak o günün arşiv listesini açar.
 
 ## D. Platform notları ve doğrulanacaklar
 
+- **Hedef TV (Utku, 2026-12-12): LG SM8000PLA, yazılım 05.40.97** → 2019 modeli, webOS 4.x,
+  web motoru **Chromium 53**. Bu yüzden TV yapısı (`npm run build:tv`) ES modülü olmayan tek bir
+  klasik script üretir (hedef `chrome53`), eksik API'ler `src/polyfills.ts` ile tamamlanır, CSS grid ve
+  `env()` için yedek kurallar vardır, Magic Remote fare olayları (pointer events yok) desteklenir.
+  `SMOKE_DIST=dist-tv SMOKE_LEGACY=1 npm run test:e2e` bu kısıtlarla uçtan uca test eder.
 - **LG webOS:** HLS yerel oynatılır (`mediaOption` ile başlangıç konumu ve 4K sınırı). Altyazı
   yalnızca WebVTT. Çoklu ses izi `audioTracks` ile; modele göre değişir → gerçek TV'de doğrulanacak.
   TV modeli öğrenilince bu bölüm güncellenecek.

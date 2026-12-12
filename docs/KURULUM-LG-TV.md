@@ -9,6 +9,9 @@ Hazırlaman gerekenler:
 - Televizyonla **aynı Wi‑Fi / ağa** bağlı bir bilgisayar (Windows veya Mac)
 - Bir e‑posta adresi (LG geliştirici hesabı için, ücretsiz)
 
+> Senin televizyonun **LG SM8000PLA** (2019, webOS 4.5). Uygulama bu modelin eski tarayıcı
+> motoruna (Chromium 53) göre ayrıca derleniyor; Actions'tan indirdiğin `.ipk` buna uygun.
+
 > Neden bu kadar adım var? LG, mağazada olmayan uygulamaları sadece "Geliştirici Modu" açık
 > televizyonlara izin veriyor. Bu tamamen LG'nin resmi ve ücretsiz yolu; televizyona zarar vermez,
 > garantiyi etkilemez.

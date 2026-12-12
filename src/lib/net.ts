@@ -70,15 +70,28 @@ export async function getText(url: string, timeoutMs = 25000): Promise<string> {
     const h = await tvHelper();
     target = `http://127.0.0.1:${h.port}/fetch?t=${h.token}&url=${encodeURIComponent(url)}`;
   }
-  const ctrl = new AbortController();
-  const timer = window.setTimeout(() => ctrl.abort(), timeoutMs);
+  // webOS 4.x (Chromium 53) has no AbortController: the timeout then races the request.
+  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+  let timer = 0;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = window.setTimeout(() => {
+      if (ctrl) ctrl.abort();
+      const e = new Error('timeout');
+      e.name = 'AbortError';
+      reject(e);
+    }, timeoutMs);
+  });
+  timeout.catch(() => {}); // the loser of the race must not raise "unhandled rejection"
   try {
-    const res = await fetch(target, {
-      signal: ctrl.signal,
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer',
-      cache: 'no-store',
-    });
+    const res = await Promise.race([
+      fetch(target, {
+        signal: ctrl ? ctrl.signal : undefined,
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        cache: 'no-store',
+      }),
+      timeout,
+    ]);
     if (!res.ok) throw new HttpError(res.status, `Sunucu hata verdi (${res.status})`);
     return await res.text();
   } catch (e) {

@@ -31,7 +31,7 @@ Reason: Tek geliştirici ve tek kullanıcı; workspace kurulumu build ve webOS p
 Revisit when: iPhone PWA ve webOS build'leri farklı bağımlılıklar gerektirirse.
 
 ## ADR-006: Credential storage
-Status: Accepted (2026-12-12, önerilen seçenek; kullanıcı onayı bekleniyor)
+Status: Accepted (2026-12-12, Utku onayladı)
 Decision: Giriş bilgileri yalnızca LG TV'de ve kullanıcı "Bu cihazda hatırla" kutusunu işaretlerse
 (varsayılan kapalı) cihazda saklanır. iPhone/tarayıcıda hiç saklanmaz; daha önce saklanmış olanlar
 açılışta silinir. GitHub Pages yapısı (`VITE_DEMO_ONLY=1`) giriş formunu hiç içermez.
