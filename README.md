@@ -14,7 +14,7 @@ Xtream Codes (sunucu, kullanıcı adı, şifre) ve M3U bağlantısı ile çalı�
 
 ## Hızlı deneme
 
-GitHub Pages açıkken: `https://nextlevelcorp.github.io/PersonelIPTV/`
+GitHub Pages açıkken: `https://nextlevelcorp.github.io/Personal-IPTV/`
 Hesap olmadan **demo yayınlarla dene** seçeneğiyle arayüzü deneyebilirsin.
 Adrese `?tv=1` eklersen televizyon görünümü ve kumanda (yön tuşları) davranışı açılır.
 

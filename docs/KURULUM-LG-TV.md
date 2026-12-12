@@ -41,7 +41,7 @@ Hazırlaman gerekenler:
 
 Uygulamanın TV kurulum dosyası (`.ipk`) her güncellemede GitHub tarafından otomatik hazırlanıyor.
 
-1. **https://github.com/nextlevelcorp/PersonelIPTV/actions/workflows/webos-package.yml** adresine git.
+1. **https://github.com/nextlevelcorp/Personal-IPTV/actions/workflows/webos-package.yml** adresine git.
 2. En üstteki yeşil tikli çalışmaya tıkla.
 3. Sayfanın altındaki **Artifacts** bölümünden **personel-tv-ipk** dosyasını indir.
 4. İnen zip dosyasını aç. İçinden `com.personeliptv.app_..._all.ipk` dosyası çıkacak.
