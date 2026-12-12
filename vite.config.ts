@@ -46,7 +46,7 @@ export default defineConfig(({ mode }) => {
     build: {
       target: tv ? 'chrome53' : 'chrome68',
       cssTarget: tv ? 'chrome53' : 'chrome68',
-      outDir: tv ? 'dist-tv' : 'dist',
+      outDir: tv ? 'dist-tv' : mode === 'gateway' ? 'dist-gateway' : 'dist',
       sourcemap: false,
       chunkSizeWarningLimit: 700,
       modulePreload: tv ? false : undefined,

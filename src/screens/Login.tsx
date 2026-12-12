@@ -4,7 +4,8 @@ import { normalizeServer } from '../providers/xtream';
 import { focusFirst } from '../lib/spatialNav';
 import { isHttpsPage, isWebOS } from '../lib/platform';
 import { canRememberCredentials, getSettings } from '../lib/storage';
-import { DEMO_ONLY } from '../lib/build';
+import { DEMO_ONLY, GATEWAY } from '../lib/build';
+import { gatewayAccount, gatewayLogin } from '../lib/gateway';
 
 type Mode = 'xtream' | 'm3u';
 
@@ -44,6 +45,8 @@ export function Login({ error, onSubmit }: { error?: string; onSubmit: (a: Accou
       fields[i + 1].focus();
     }
   };
+
+  if (GATEWAY) return <GatewayLogin error={error} onSubmit={onSubmit} />;
 
   if (DEMO_ONLY) {
     return (
@@ -129,6 +132,52 @@ export function Login({ error, onSubmit }: { error?: string; onSubmit: (a: Accou
           {rememberable
             ? 'Bilgilerin sadece kutuyu işaretlersen ve sadece bu TV\'de saklanır. Ayarlar\'dan "Çıkış yap" hepsini siler.'
             : 'Bilgilerin bu cihaza kaydedilmez; uygulamayı kapatınca silinir.'}
+        </p>
+      </form>
+    </main>
+  );
+}
+
+/** Gateway build: one access password; the provider account stays in the Worker. */
+function GatewayLogin({ error, onSubmit }: { error?: string; onSubmit: (a: Account, remember: boolean) => void }) {
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState('');
+  const root = useRef<HTMLFormElement>(null);
+  useEffect(() => focusFirst(root.current), []);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!password || busy) return;
+    setBusy(true);
+    setFailure('');
+    try {
+      await gatewayLogin(password);
+      setPassword('');
+      onSubmit(gatewayAccount(), true);
+    } catch (err) {
+      setFailure((err as Error).message);
+      setBusy(false);
+    }
+  };
+
+  const shown = failure || error;
+  return (
+    <main className="login">
+      <form className="login-card" ref={root} onSubmit={submit} data-nav-scope noValidate>
+        <img className="login-icon" src="./largeIcon.png" alt="" width={72} height={72} />
+        <h1>Personal TV</h1>
+        <p className="muted">Aktarıcın için belirlediğin erişim şifresini gir.</p>
+        <label className="field">
+          <span>Erişim şifresi</span>
+          <input data-nav data-nav-default type="password" autoComplete="current-password" value={password}
+            onChange={(e) => setPassword(e.target.value)} />
+        </label>
+        {shown && <p className="error" role="alert">{shown}</p>}
+        <button className="primary" type="submit" data-nav disabled={busy}>{busy ? 'Giriş yapılıyor' : 'Giriş yap'}</button>
+        <p className="fineprint">
+          IPTV hesap bilgilerin bu telefonda değil, yalnızca senin Cloudflare aktarıcında şifreli olarak durur.
+          Bu cihaz 30 gün açık kalır; Ayarlar'dan "Çıkış yap" ile hemen kapanır.
         </p>
       </form>
     </main>

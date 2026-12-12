@@ -1,5 +1,6 @@
 import { isWebOS } from './platform';
 import { getSettings } from './storage';
+import { GATEWAY, GATEWAY_BASE } from './build';
 
 // All provider API traffic goes through getText().
 // - On the TV the request goes to our own background service (webos/service),
@@ -59,6 +60,7 @@ export class HttpError extends Error {
 }
 
 function withRelay(url: string): string {
+  if (GATEWAY) return url;
   const relay = getSettings().relayUrl.trim();
   if (!relay) return url;
   return relay.replace(/\/+$/, '') + '/?url=' + encodeURIComponent(url);
@@ -86,12 +88,14 @@ export async function getText(url: string, timeoutMs = 25000): Promise<string> {
     const res = await Promise.race([
       fetch(target, {
         signal: ctrl ? ctrl.signal : undefined,
-        credentials: 'omit',
+        // The gateway session is a same-origin HttpOnly cookie; nothing else gets cookies.
+        credentials: GATEWAY ? 'same-origin' : 'omit',
         referrerPolicy: 'no-referrer',
         cache: 'no-store',
       }),
       timeout,
     ]);
+    if (GATEWAY && res.status === 401) throw new HttpError(401, 'Oturum kapandı. Erişim şifreni tekrar gir.');
     if (!res.ok) throw new HttpError(res.status, `Sunucu hata verdi (${res.status})`);
     return await res.text();
   } catch (e) {
@@ -125,4 +129,11 @@ export function mediaUrl(url: string): string {
   const relay = getSettings().relayUrl.trim();
   if (relay && url.startsWith('http://') && location.protocol === 'https:') return withRelay(url);
   return url;
+}
+
+/** Posters and logos: in the gateway build, http:// images go through the
+ *  user's Worker (iPhone Safari blocks http images on an https page). */
+export function imageUrl(url: string | undefined): string | undefined {
+  if (!url || !GATEWAY || !/^http:\/\//i.test(url)) return url;
+  return GATEWAY_BASE + '/img?u=' + encodeURIComponent(url);
 }

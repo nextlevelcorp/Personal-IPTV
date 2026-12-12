@@ -14,7 +14,8 @@ import { useBack } from './lib/useBack';
 import { useNow } from './player/ui/hooks';
 import type { Progress } from './lib/progress';
 import { canRememberCredentials, clearAccount, loadAccount, saveAccount, saveLastChannel, type Account } from './lib/storage';
-import { DEMO_ONLY } from './lib/build';
+import { DEMO_ONLY, GATEWAY } from './lib/build';
+import { checkVideo, gatewayLogout, isGatewayAccount, VIDEO_CHECK_TEXT, type VideoCheck } from './lib/gateway';
 import { credsFromM3uUrl, loadLive, loadM3U } from './providers/xtream';
 import { playableUrl, vodSourceFor } from './lib/source';
 import { focusFirst } from './lib/spatialNav';
@@ -25,6 +26,8 @@ import type { Channel, LiveLibrary, SeriesItem, VodItem } from './lib/types';
 function startupAccount(): Account | null {
   const a = loadAccount();
   if (!a) return null;
+  // The gateway "account" holds only placeholders, so it may stay on the phone.
+  if (GATEWAY && isGatewayAccount(a)) return a;
   if (a.kind !== 'demo' && (DEMO_ONLY || !canRememberCredentials())) {
     clearAccount();
     return null;
@@ -62,6 +65,7 @@ export function App() {
   const [player, setPlayer] = useState<PlayerRequest | null>(null);
   const [detail, setDetail] = useState<Detail>(null);
   const [notice, setNotice] = useState('');
+  const [video, setVideo] = useState<VideoCheck | null>(null);
   const now = useNow(15000, !player);
 
   const connect = useCallback(async (account: Account, remember: boolean) => {
@@ -69,7 +73,7 @@ export function App() {
     try {
       const library = await loadLibrary(account);
       if (!library.channels.length) throw new Error('Bu hesapta canlı kanal bulunamadı');
-      if (remember && (account.kind === 'demo' || canRememberCredentials())) saveAccount(account);
+      if (remember && (account.kind === 'demo' || canRememberCredentials() || (GATEWAY && isGatewayAccount(account)))) saveAccount(account);
       setState({ phase: 'ready', account, library });
     } catch (e) {
       setState({ phase: 'login', error: (e as Error).message });
@@ -142,6 +146,12 @@ export function App() {
     [source],
   );
 
+  // Gateway build: tell the user once if the provider cannot serve video over https.
+  const readyNow = state.phase === 'ready';
+  useEffect(() => {
+    if (GATEWAY && readyNow) void checkVideo().then(setVideo);
+  }, [readyNow]);
+
   useEffect(() => {
     if (!notice) return;
     const t = window.setTimeout(() => setNotice(''), 4000);
@@ -156,6 +166,7 @@ export function App() {
   useBack(() => setSection('home'), state.phase === 'ready' && section !== 'home' && !player && !detail);
 
   const logout = useCallback(() => {
+    if (GATEWAY) void gatewayLogout();
     clearAccount();
     setPlayer(null);
     setDetail(null);
@@ -206,7 +217,12 @@ export function App() {
       <div className="app-shell" style={{ display: covered || detail ? 'none' : undefined }}>
         <NavBar value={section} onChange={setSection}
           clock={new Date(now).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} />
-        <main className={'app-main section-' + section}>{screen}</main>
+        <main className={'app-main section-' + section}>
+          {video && video !== 'ok' && video !== 'unknown' && section === 'home' && (
+            <p className="note gateway-note" role="status">{VIDEO_CHECK_TEXT[video]}. Kanal ve film listeleri çalışır; çözüm için rehberdeki "Video açılmıyorsa" bölümüne bak.</p>
+          )}
+          {screen}
+        </main>
         {notice && <div className="toast" role="status">{notice}</div>}
       </div>
 
