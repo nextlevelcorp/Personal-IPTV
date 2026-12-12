@@ -6,7 +6,7 @@ import type { Channel, EpgEntry } from '../../lib/types';
 import { isWebOS, Keys } from '../../lib/platform';
 import { useBack } from '../../lib/useBack';
 import { isArchived } from '../../providers/xtream';
-import { digitOf, focusDefault, useAutoHide, useKeys, useNow, useSnapshot } from './hooks';
+import { digitOf, focusDefault, revealProps, useAutoHide, useKeys, useNow, useSnapshot } from './hooks';
 import { cachedEpg, dayLabel, hasEpg, hm, loadEpg, nowIndex } from './epg';
 import { ErrorCard, SettingsSheet, SleepBadge, SleepWarning, StatusLayer, Timeline, type ErrorAction, type SheetPage } from './Panels';
 import { GestureLayer } from './Gestures';
@@ -227,7 +227,7 @@ export function LiveView({ ctrl, account, channel, channels, onChannel, onCatchu
   const sleepEnd = current ? { label: `Program bitince (${hm(current.end)})`, at: current.end.getTime() } : null;
 
   return (
-    <div ref={root} className={'player-ui live' + (ui.visible ? ' show-ui' : '')} onMouseMove={ui.show}>
+    <div ref={root} className={'player-ui live' + (ui.visible ? ' show-ui' : '')} {...revealProps(ui.show)}>
       <GestureLayer
         onTap={() => (ui.visible ? ui.hide() : ui.show())}
         onDoubleTap={caps.fullscreen ? () => onFullscreen() : undefined}

@@ -105,3 +105,29 @@ export function focusDefault(root: HTMLElement | null, selector = '[data-nav-def
     if (el) el.focus({ preventScroll: true });
   }, 0);
 }
+
+const HAS_POINTER_EVENTS = typeof window !== 'undefined' && 'PointerEvent' in window;
+
+/**
+ * Props for the player root that bring the controls back on real mouse movement
+ * and keep them up while the user is pressing controls.
+ * Touch taps also fire a compatibility "mousemove" on iOS; reacting to it made a
+ * tap show and then immediately hide the controls, so touch is ignored here
+ * (the gesture layer handles taps).
+ */
+export function revealProps(show: () => void) {
+  const onControls = (t: EventTarget | null) =>
+    !!(t && (t as Element).closest && (t as Element).closest('.player-bar, .player-top, .menu, .up-next, .mini-guide'));
+  if (HAS_POINTER_EVENTS) {
+    return {
+      onPointerMove: (e: React.PointerEvent) => {
+        if (e.pointerType === 'mouse') show();
+      },
+      onPointerDown: (e: React.PointerEvent) => {
+        if (onControls(e.target)) show();
+      },
+    };
+  }
+  // webOS 4.x: no pointer events, the Magic Remote is a mouse.
+  return { onMouseMove: show, onMouseDown: show };
+}

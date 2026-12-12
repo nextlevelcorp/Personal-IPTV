@@ -4,7 +4,7 @@ import type { ContentKind, PlaybackSource, PlayerSnapshot } from '../core/types'
 import { Keys } from '../../lib/platform';
 import { useBack } from '../../lib/useBack';
 import { fmtTime } from '../../lib/progress';
-import { focusDefault, useAutoHide, useKeys, useSnapshot } from './hooks';
+import { focusDefault, revealProps, useAutoHide, useKeys, useSnapshot } from './hooks';
 import { fmtDelta, useSeekAccumulator } from './seek';
 import { ErrorCard, SettingsSheet, SleepBadge, SleepWarning, StatusLayer, Timeline, type ErrorAction, type SheetPage, type SleepEndOption } from './Panels';
 import { GestureLayer } from './Gestures';
@@ -198,7 +198,7 @@ export function OnDemandView(p: OnDemandProps) {
   const paused = snap.status === 'paused' || snap.status === 'ended';
 
   return (
-    <div ref={root} className={'player-ui vod' + (ui.visible ? ' show-ui' : '')} onMouseMove={ui.show}>
+    <div ref={root} className={'player-ui vod' + (ui.visible ? ' show-ui' : '')} {...revealProps(ui.show)}>
       <GestureLayer
         onTap={() => (ui.visible ? ui.hide() : ui.show())}
         onDoubleTap={(zone) => {
