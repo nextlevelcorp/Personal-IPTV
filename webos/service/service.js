@@ -102,6 +102,10 @@ function fetchUpstream(target, hops, cb, ua, first) {
   if (!allowed(u, hops > 0)) return cb({ status: 403, msg: 'Not allowed' });
   var lib = u.protocol === 'https:' ? https : http;
   var ip = dnsCache[u.hostname];
+  // Login (player_api without an action) and M3U lists must not be empty.
+  var isApi = /player_api\.php$/i.test(u.pathname);
+  var plainLogin = isApi && !/[?&]action=/.test(u.search || '');
+  var checkEmpty = isApi || /get\.php$/i.test(u.pathname);
   var req;
   try {
     req = makeRequest();
@@ -121,7 +125,8 @@ function fetchUpstream(target, hops, cb, ua, first) {
       'Host': u.host,
       'User-Agent': USER_AGENTS[ua],
       'Accept': '*/*',
-      'Accept-Encoding': 'gzip, deflate'
+      // Uncompressed for the login call, so an empty answer can be recognised.
+      'Accept-Encoding': plainLogin ? 'identity' : 'gzip, deflate'
     }
   }, function (res) {
     // Anything thrown here would surface as a cryptic parser error (HPE_CB_headers_complete).
@@ -150,7 +155,7 @@ function fetchUpstream(target, hops, cb, ua, first) {
       done = true;
       return fetchUpstream(target, hops, cb, nextUa, first);
     }
-    if (/player_api\.php$/i.test(u.pathname) && res.statusCode < 300) return checkNotEmpty(res);
+    if (checkEmpty && res.statusCode < 300) return checkNotEmpty(res);
     if (res.statusCode < 400) uaIndex = ua;
     done = true;
     cb(null, res);
@@ -159,21 +164,27 @@ function fetchUpstream(target, hops, cb, ua, first) {
   // first bytes of an API reply; if none come, ask again as the next player identity.
   function checkNotEmpty(res) {
     var settled = false;
-    res.once('data', function (chunk) {
+    var held = [];
+    function onData(chunk) {
       if (settled) return;
+      held.push(chunk);
+      // Wait past whitespace-only bytes ("\r\n"): that is still an empty answer.
+      if (/^\s*$/.test(chunk.toString('binary'))) return;
       settled = true;
+      res.removeListener('data', onData);
       res.pause();
       var pt = new stream.PassThrough();
       pt.statusCode = res.statusCode;
       pt.headers = res.headers;
       pt.destroy = function () { res.destroy(); };
-      pt.write(chunk);
+      for (var i = 0; i < held.length; i++) pt.write(held[i]);
       res.pipe(pt);
       res.resume();
       uaIndex = ua;
       done = true;
       cb(null, pt);
-    });
+    }
+    res.on('data', onData);
     res.once('end', function () {
       if (settled) return;
       settled = true;

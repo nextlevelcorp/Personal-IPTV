@@ -27,7 +27,7 @@ const ORDER: Section[] = ['home', 'live', 'movies', 'series', 'search', 'setting
 export function NavBar({ value, onChange, clock }: { value: Section; onChange: (s: Section) => void; clock?: string }) {
   return (
     <nav className="navbar" aria-label="Ana menü">
-      <span className="navbar-brand">Personal TV</span>
+      <span className="navbar-brand"><img src="./largeIcon.png" alt="" width={26} height={26} />Personal TV</span>
       <div className="navbar-tabs" role="tablist">
         {ORDER.map((s) => (
           <button

@@ -415,7 +415,8 @@ html:not(.is-tv) :focus-visible { outline: 3px solid var(--accent); outline-offs
 .app-main { flex: 1; min-height: 0; position: relative; overflow: hidden; }
 .navbar { display: flex; align-items: center; flex-shrink: 0; padding: 0.8rem 2.4rem; border-bottom: 1px solid var(--line);
   background: rgba(245, 245, 247, 0.92); z-index: 15; }
-.navbar-brand { flex: 1; font-weight: 700; font-size: 1.05rem; letter-spacing: -0.01em; }
+.navbar-brand { flex: 1; display: flex; align-items: center; font-weight: 700; font-size: 1.05rem; letter-spacing: -0.01em; }
+.navbar-brand img { width: 1.6rem; height: 1.6rem; margin-right: 0.55rem; border-radius: 0.4rem; flex: none; }
 .navbar-tabs { display: flex; flex: none; }
 .nav-tab { display: flex; align-items: center; padding: 0.5rem 1rem; margin: 0 0.15rem; border-radius: 99px; color: var(--muted); font-weight: 600;
   white-space: nowrap; transition: transform 0.2s var(--ease), background 0.2s, color 0.2s; }

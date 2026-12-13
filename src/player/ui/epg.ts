@@ -11,7 +11,7 @@ const inflight = new Map<string, Promise<EpgEntry[]>>();
 
 export function credsOf(account: Account): XtreamCreds | null {
   if (account.kind === 'xtream') return account;
-  if (account.kind === 'm3u') return credsFromM3uUrl(account.url);
+  if (account.kind === 'm3u') return account.plain ? null : credsFromM3uUrl(account.url);
   return null;
 }
 

@@ -145,6 +145,7 @@ export function Login({ error, onSubmit }: { error?: string; onSubmit: (a: Accou
             ? 'Bilgilerin sadece kutuyu işaretlersen ve sadece bu TV\'de saklanır. Ayarlar\'dan "Çıkış yap" hepsini siler.'
             : 'Bilgilerin bu cihaza kaydedilmez; uygulamayı kapatınca silinir.'}
         </p>
+        <p className="fineprint">Sürüm {__APP_VERSION__}</p>
       </form>
     </main>
   );
