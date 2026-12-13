@@ -54,7 +54,7 @@ describe('serverVariants', () => {
   it('tries the other scheme on the same port', () => {
     expect(serverVariants('http://a.xyz:8080')).toEqual(['https://a.xyz:8080']);
   });
-  it('tries port 8080 and the other scheme when no port is given', () => {
-    expect(serverVariants('http://a.xyz')).toEqual(['http://a.xyz:8080', 'https://a.xyz:8080', 'https://a.xyz']);
+  it('tries port 8080 when no port is given', () => {
+    expect(serverVariants('http://a.xyz')).toEqual(['http://a.xyz:8080']);
   });
 });

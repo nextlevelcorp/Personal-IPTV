@@ -43,7 +43,17 @@ export function canRememberCredentials() {
 
 export const loadAccount = () => read<Account | null>(KEY_ACCOUNT, null);
 export const saveAccount = (a: Account) => write(KEY_ACCOUNT, a);
+/** TV only, opt-in ("Bu cihazda hatırla"): the login form as last typed, kept even when the
+ *  login failed, so a new app version or a retry does not mean typing it all again. */
+export interface LoginDraft { mode: 'xtream' | 'm3u'; server: string; username: string; password: string; m3u: string }
+const KEY_DRAFT = 'ptv.loginDraft';
+export const loadLoginDraft = () => (canRememberCredentials() ? read<LoginDraft | null>(KEY_DRAFT, null) : null);
+export const saveLoginDraft = (d: LoginDraft) => {
+  if (canRememberCredentials()) write(KEY_DRAFT, d);
+};
+export const clearLoginDraft = () => localStorage.removeItem(KEY_DRAFT);
 export const clearAccount = () => {
+  localStorage.removeItem(KEY_DRAFT);
   localStorage.removeItem(KEY_ACCOUNT);
   localStorage.removeItem(KEY_LAST);
 };

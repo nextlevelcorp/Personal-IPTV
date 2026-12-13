@@ -69,7 +69,11 @@ function browserLike(ua, h) {
   h['Upgrade-Insecure-Requests'] = '1';
   return h;
 }
-var RETRY_STATUS = { 400: 1, 401: 1, 403: 1, 405: 1, 406: 1, 429: 1, 444: 1, 451: 1, 456: 1, 502: 1, 503: 1, 512: 1, 520: 1, 521: 1, 884: 1 };
+var MAX_TRIES = 4;
+var RETRY_GAP_MS = 700;
+// 418/429: the panel's flood protection. Asking again only extends the ban.
+var FLOOD_STATUS = { 418: 1, 429: 1 };
+var RETRY_STATUS = { 400: 1, 401: 1, 403: 1, 405: 1, 406: 1, 444: 1, 451: 1, 456: 1, 502: 1, 503: 1, 512: 1, 520: 1, 521: 1, 884: 1 };
 
 var token = crypto.randomBytes(18).toString('hex');
 var port = 0;
@@ -99,6 +103,16 @@ var publicReady = false;
 // in doh-roots.pem (the TV's Node.js 0.12 has a 2015 root store).
 var DOH_CA = [];
 var newRoots = {};
+var tried4 = {};
+
+// What an empty reply looked like, without anything personal: server software, length, IP family.
+function emptyInfo(res, ra) {
+  var h = res.headers || {};
+  var srv = String(h['server'] || '-').replace(/[^\w.\/-]/g, '').slice(0, 16);
+  var cl = h['content-length'] != null ? String(h['content-length']).slice(0, 6) : (h['transfer-encoding'] ? 'chunked' : '-');
+  var fam = ra ? (ra.indexOf(':') >= 0 && ra.indexOf('::ffff:') !== 0 ? 'v6' : 'v4') : '-';
+  return 'srv=' + srv + ' len=' + cl + ' ' + fam + ' ' + res.statusCode;
+}
 try {
   DOH_CA = fs.readFileSync(pathLib.join(__dirname, 'doh-roots.pem'), 'utf8')
     .match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) || [];
@@ -175,7 +189,8 @@ function fetchUpstream(target, hops, cb, ua, first) {
   if (first == null) first = ua;
   // The next identity to try, going round the list once from the one that worked last.
   var nextUa = (ua + 1) % USER_AGENTS.length;
-  var canRetry = nextUa !== first;
+  // At most 4 identities per request, a moment apart: panels ban an address that asks too often.
+  var canRetry = nextUa !== first && (ua - first + USER_AGENTS.length) % USER_AGENTS.length < MAX_TRIES - 1;
   var u;
   // Legacy url.parse on purpose: the WHATWG URL class is missing in the Node.js of older TVs (webOS 4.x).
   try { u = urlLib.parse(target); } catch (e) { u = null; }
@@ -211,7 +226,8 @@ function fetchUpstream(target, hops, cb, ua, first) {
       'User-Agent': USER_AGENTS[ua],
       'Accept': '*/*',
       // Uncompressed for the login call, so an empty answer can be recognised.
-      'Accept-Encoding': plainLogin ? 'identity' : 'gzip, deflate'
+      // Browsers always ask for compressed replies; a panel may expect that from a browser.
+      'Accept-Encoding': plainLogin && USER_AGENTS[ua].indexOf('Mozilla/') !== 0 ? 'identity' : 'gzip, deflate'
     })
   }, function (res) {
     // Anything thrown here would surface as a cryptic parser error (HPE_CB_headers_complete).
@@ -236,11 +252,11 @@ function fetchUpstream(target, hops, cb, ua, first) {
     // unknown clients something else: try the next player identity.
     var webPage = /player_api\.php$/i.test(u.pathname) && /html/i.test(String(res.headers['content-type'] || ''));
     // Any refusal except "not found" may be about the player identity (some panels use 455/456).
-    var refused = RETRY_STATUS[res.statusCode] || (res.statusCode >= 400 && res.statusCode < 500 && res.statusCode !== 404);
+    var refused = !FLOOD_STATUS[res.statusCode] && (RETRY_STATUS[res.statusCode] || res.statusCode >= 400 && res.statusCode < 500 && res.statusCode !== 404);
     if ((refused || webPage) && canRetry) {
       res.resume();
       done = true;
-      return fetchUpstream(target, hops, cb, nextUa, first);
+      return setTimeout(function () { fetchUpstream(target, hops, cb, nextUa, first); }, RETRY_GAP_MS);
     }
     if (checkEmpty && res.statusCode < 300) return checkNotEmpty(res);
     if (res.statusCode < 400) uaIndex = ua;
@@ -276,8 +292,19 @@ function fetchUpstream(target, hops, cb, ua, first) {
       if (settled) return;
       settled = true;
       done = true;
-      if (canRetry) return fetchUpstream(target, hops, cb, nextUa, first);
-      cb({ status: 502, msg: 'Empty reply ' + (ip ? ip + '/' + dnsVia[u.hostname] : 'sys') });
+      if (canRetry) return setTimeout(function () { fetchUpstream(target, hops, cb, nextUa, first); }, RETRY_GAP_MS);
+      var ra = res.socket && res.socket.remoteAddress ? String(res.socket.remoteAddress) : '';
+      // Reached over IPv6: the panel may only serve its IPv4 address properly. Try that once.
+      if (!ip && ra.indexOf(':') >= 0 && ra.indexOf('::ffff:') !== 0 && !net.isIP(u.hostname) && !tried4[u.hostname]) {
+        tried4[u.hostname] = true;
+        return dns.lookup(u.hostname, 4, function (err, addr) {
+          if (err || !addr) return cb({ status: 502, msg: 'Empty reply sys ' + emptyInfo(res, ra) });
+          dnsCache[u.hostname] = addr;
+          dnsVia[u.hostname] = 'v4';
+          fetchUpstream(target, hops, cb, first, first);
+        });
+      }
+      cb({ status: 502, msg: 'Empty reply ' + (ip ? ip + '/' + dnsVia[u.hostname] : 'sys') + ' ' + emptyInfo(res, ra) });
     });
   }
   var done = false;
@@ -287,7 +314,7 @@ function fetchUpstream(target, hops, cb, ua, first) {
     done = true;
     var code = err && err.code ? String(err.code) : '';
     // A reset connection is how some panels refuse an unknown player: try the next identity.
-    if ((code === 'ECONNRESET' || code === 'EPIPE') && canRetry) return fetchUpstream(target, hops, cb, nextUa, first);
+    if ((code === 'ECONNRESET' || code === 'EPIPE') && canRetry) return setTimeout(function () { fetchUpstream(target, hops, cb, nextUa, first); }, RETRY_GAP_MS);
     if ((code === 'ENOTFOUND' || code === 'EAI_AGAIN') && !ip && !net.isIP(u.hostname)) {
       return publicLookup(u.hostname, function (lookupErr) {
         if (lookupErr) return cb({ status: 502, msg: 'DNS ' + code });
@@ -303,7 +330,7 @@ function fetchUpstream(target, hops, cb, ua, first) {
       : code === 'ENOTFOUND' || code === 'EAI_AGAIN' ? 'DNS ' + code
       : code ? 'Network ' + code : 'Upstream error';
     // A broken reply from one host may be fine with another client identity.
-    if (code.indexOf('HPE_') === 0 && canRetry) return fetchUpstream(target, hops, cb, nextUa, first);
+    if (code.indexOf('HPE_') === 0 && canRetry) return setTimeout(function () { fetchUpstream(target, hops, cb, nextUa, first); }, RETRY_GAP_MS);
     cb({ status: 502, msg: msg });
   });
   req.end();
