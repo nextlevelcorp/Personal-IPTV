@@ -1,3 +1,4 @@
+import { markStarted } from './bootGuard';
 import './polyfills';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
@@ -9,4 +10,10 @@ import './styles.css';
 const tvPreview = new URLSearchParams(location.search).has('tv');
 document.documentElement.classList.add(isWebOS || tvPreview ? 'is-tv' : isTouch ? 'is-touch' : 'is-desktop');
 installSpatialNav();
-createRoot(document.getElementById('root')!).render(<App />);
+try {
+  createRoot(document.getElementById('root')!).render(<App />);
+  markStarted();
+} catch (e) {
+  // bootGuard shows it
+  window.setTimeout(() => { throw e; });
+}
