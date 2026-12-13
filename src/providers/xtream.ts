@@ -93,9 +93,8 @@ export function serverVariants(server: string): string[] {
   if (m[3]) {
     add(other, m[3]);
   } else {
+    // Only the likeliest one: every try counts against the panel's flood limit.
     add(scheme, '8080');
-    add(other, '8080');
-    add(other);
   }
   return out;
 }

@@ -94,7 +94,7 @@ export function explainFailure(status: number, body = ''): string {
       return 'Sunucunun yanıtı okunamadı. Adres bir yönlendirme ya da kısa link ise asıl sunucu adresini dene. [kod: ' + m.replace(/\s+/g, '-') + ']';
     if (m.indexOf('Network') === 0) return 'Sunucuya bağlanılamadı. [kod: ' + m.replace(/\s+/g, '-') + ']';
     if (m.indexOf('Empty reply') === 0)
-      return 'Sunucu boş yanıt verdi; bilinen tüm oynatıcı kimlikleri denendi. Kullanıcı adı/şifreyi ve hesabın bu cihaza açık olup olmadığını sağlayıcına sor. [kod: EMPTY ' + m.slice(12) + ']';
+      return 'Sunucu boş yanıt verdi. Bu sunucular yanlış şifreye çoğu zaman böyle cevap verir: "Şifreyi göster" ile şifreyi harf harf kontrol et (büyük/küçük harf). [kod: EMPTY ' + m.slice(12) + ']';
     if (m === 'Bad URL') return 'Sunucu adresi okunamadı. http:// ile başlayan tam adresi yaz. [kod: URL]';
     if (m === 'Not allowed') return 'Bu adres bir Xtream sunucusu gibi görünmüyor. [kod: PATH]';
     return 'Bağlantı servisi hata verdi. [kod: ' + m.replace(/\s+/g, '-') + ']';
@@ -103,6 +103,7 @@ export function explainFailure(status: number, body = ''): string {
     return `Sağlayıcı girişi reddetti (${status}). Kullanıcı adı ve şifreyi büyük/küçük harfe dikkat ederek kontrol et. Hesap başka bir cihaza kilitliyse sağlayıcının izin vermesi gerekir.`;
   if (status === 400) return 'Sağlayıcı isteği kabul etmedi (400). Sunucu adresini kontrol et. [kod: 400]';
   if (status === 404) return 'Sunucu adresinde Xtream girişi bulunamadı (404). Adresi ve portu kontrol et.';
+  if (status === 418) return 'Sağlayıcı çok fazla deneme yapıldığı için bu interneti geçici olarak engelledi (418). 30 dakika hiçbir cihazdan denemeden bekle. [kod: 418]';
   if (status === 429) return 'Sağlayıcı çok fazla deneme nedeniyle geçici olarak engelledi (429). Birkaç dakika sonra dene.';
   if (status >= 500) return `Sağlayıcının sunucusu hata verdi (${status}). Biraz sonra tekrar dene.`;
   return `Sunucu hata verdi (${status})` + (body.trim() ? '. ' + describeReply(body) : '');

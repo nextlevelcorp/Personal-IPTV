@@ -3,7 +3,7 @@ import type { Account } from '../lib/storage';
 import { normalizeServer } from '../providers/xtream';
 import { focusFirst } from '../lib/spatialNav';
 import { isHttpsPage, isWebOS } from '../lib/platform';
-import { canRememberCredentials, getSettings } from '../lib/storage';
+import { canRememberCredentials, clearLoginDraft, getSettings, loadLoginDraft, saveLoginDraft } from '../lib/storage';
 import { DEMO_ONLY, GATEWAY } from '../lib/build';
 import { gatewayAccount, gatewayLogin } from '../lib/gateway';
 
@@ -14,7 +14,8 @@ type Mode = 'xtream' | 'm3u';
 let draft = { mode: 'xtream' as Mode, server: '', username: '', password: '', m3u: '', remember: false };
 
 export function Login({ error, onSubmit }: { error?: string; onSubmit: (a: Account, remember: boolean) => void }) {
-  const start = error ? draft : { ...draft, password: '', m3u: '', server: '', username: '' };
+  const saved = loadLoginDraft();
+  const start = error ? draft : saved ? { ...saved, remember: true } : { ...draft, password: '', m3u: '', server: '', username: '' };
   const [mode, setMode] = useState<Mode>(start.mode);
   const [server, setServer] = useState(start.server);
   const [username, setUsername] = useState(start.username);
@@ -30,9 +31,12 @@ export function Login({ error, onSubmit }: { error?: string; onSubmit: (a: Accou
   const submit = (e: FormEvent) => {
     e.preventDefault();
     draft = { mode, server, username, password, m3u, remember };
+    if (remember) saveLoginDraft({ mode, server, username, password, m3u });
+    else clearLoginDraft();
     if (mode === 'xtream') {
-      if (!server.trim() || !username.trim() || !password) return;
-      onSubmit({ kind: 'xtream', server: normalizeServer(server), username: username.trim(), password }, remember);
+      // The TV keyboard can leave a space at either end; provider passwords never have one there.
+      if (!server.trim() || !username.trim() || !password.trim()) return;
+      onSubmit({ kind: 'xtream', server: normalizeServer(server), username: username.trim(), password: password.trim() }, remember);
     } else {
       if (!m3u.trim()) return;
       onSubmit({ kind: 'm3u', url: m3u.trim() }, remember);
