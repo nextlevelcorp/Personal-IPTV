@@ -41,6 +41,7 @@ for (const f of readdirSync(join(dist, 'assets')).filter((n) => n.endsWith('.js'
     [/\.(startsWith|endsWith|includes|padStart|padEnd|repeat|find|findIndex)\(/, 'ES2015+ string/array method'],
     [/\bnew\s+(urlLib\.)?URL\b|\burl\.URL\b/, 'WHATWG URL class'],
     [/\b(Promise|Symbol|Map|Set|WeakMap|Array\.from|async|await)\b/, 'ES2015+ built-in'],
+    [/'latin1'/, "'latin1' encoding (use 'binary')"],
   ];
   const hits = rules.filter(([re]) => re.test(src)).map(([, name]) => name);
   if (hits.length) {

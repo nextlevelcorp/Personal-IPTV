@@ -39,11 +39,16 @@ function startupAccount(): Account | null {
 export async function loadLibrary(a: Account): Promise<LiveLibrary> {
   if (a.kind === 'demo') return demoLibrary;
   if (a.kind === 'xtream') return loadLive(a);
-  const creds = credsFromM3uUrl(a.url);
+  const creds = a.plain ? null : credsFromM3uUrl(a.url);
   return creds ? loadLive(creds) : loadM3U(a.url);
 }
 
 /** Providers sometimes give a tinyurl/bit.ly link as the address: swap it for where it points. */
+function m3uUrlFor(a: { server: string; username: string; password: string }) {
+  const q = new URLSearchParams({ username: a.username, password: a.password, type: 'm3u_plus', output: 'ts' });
+  return `${a.server}/get.php?${q.toString()}`;
+}
+
 async function resolveShortLinks(a: Account): Promise<Account> {
   if (a.kind === 'xtream') return { ...a, server: await resolveServer(a.server) };
   if (a.kind === 'm3u' && isShortLink(a.url)) return { ...a, url: await resolveRedirects(a.url) };
@@ -79,8 +84,22 @@ export function App() {
   const connect = useCallback(async (given: Account, remember: boolean) => {
     setState({ phase: 'loading' });
     try {
-      const account = await resolveShortLinks(given);
-      const library = await loadLibrary(account);
+      let account = await resolveShortLinks(given);
+      let library: LiveLibrary;
+      try {
+        library = await loadLibrary(account);
+      } catch (e) {
+        // Some panels answer the M3U list but not the Xtream API (other players then use
+        // the list). Try that once before giving up.
+        if (account.kind !== 'xtream' || !/\[kod: (JSON|EMPTY)\]|\(404\)/.test((e as Error).message)) throw e;
+        const list: Account = { kind: 'm3u', plain: true, url: m3uUrlFor(account) };
+        try {
+          library = await loadLibrary(list);
+        } catch {
+          throw e;
+        }
+        account = list;
+      }
       if (!library.channels.length) throw new Error('Bu hesapta canlı kanal bulunamadı');
       if (remember && (account.kind === 'demo' || canRememberCredentials() || (GATEWAY && isGatewayAccount(account)))) saveAccount(account);
       setState({ phase: 'ready', account, library });

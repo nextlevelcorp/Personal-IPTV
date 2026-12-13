@@ -56,7 +56,7 @@ const demoSource: VodSource = {
 export function vodSourceFor(a: Account): VodSource | null {
   if (a.kind === 'demo') return demoSource;
   if (a.kind === 'xtream') return xtreamSource(a);
-  const creds = credsFromM3uUrl(a.url);
+  const creds = a.plain ? null : credsFromM3uUrl(a.url);
   return creds ? xtreamSource(creds) : null;
 }
 

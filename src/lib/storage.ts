@@ -3,7 +3,8 @@
 
 export type Account =
   | { kind: 'xtream'; server: string; username: string; password: string }
-  | { kind: 'm3u'; url: string }
+  /** plain: use the list only, never the Xtream API (for panels that answer only get.php). */
+  | { kind: 'm3u'; url: string; plain?: boolean }
   | { kind: 'demo' };
 
 export interface Settings {

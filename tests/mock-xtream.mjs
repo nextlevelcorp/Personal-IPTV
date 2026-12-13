@@ -84,6 +84,15 @@ export function startMock(port = 8089) {
     if (/^\/(movie|series)\/test\/secret\/\d+\.webm$/.test(u.pathname)) return sendVideo(req, res);
     // Catch-up: like many panels, only the MPEG-TS form exists (HLS gives 404); the body is the test webm.
     if (/^\/timeshift\/test\/secret\/\d+\/\d{4}-\d\d-\d\d:\d\d-\d\d\/\d+\.ts$/.test(u.pathname)) return sendVideo(req, res);
+    // "m3uonly" account: like some panels, the API answers empty and only get.php works.
+    if (u.searchParams.get('username') === 'm3uonly') {
+      if (u.pathname === '/get.php' && u.searchParams.get('password') === 'secret') {
+        res.setHeader('Content-Type', 'audio/x-mpegurl');
+        return res.end('#EXTM3U\n#EXTINF:-1 group-title="Liste",Liste Kanal 1\nhttp://127.0.0.1:1/live/1.ts\n#EXTINF:-1 group-title="Liste",Liste Kanal 2\nhttp://127.0.0.1:1/live/2.ts\n');
+      }
+      res.writeHead(200);
+      return res.end();
+    }
     if (u.pathname !== '/player_api.php') { res.writeHead(404); return res.end(); }
     const ok = u.searchParams.get('username') === 'test' && u.searchParams.get('password') === 'secret';
     const action = u.searchParams.get('action');
