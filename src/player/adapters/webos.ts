@@ -1,5 +1,6 @@
 import type { AdapterLoadOptions } from '../core/types';
 import { NativeAdapter } from './native';
+import { viaKnownIp } from '../../lib/net';
 
 // LG webOS: the TV's native pipeline plays HLS and most containers (TS, MKV, MP4).
 // For HLS we pass `mediaOption` so the TV starts at the resume point itself and
@@ -18,7 +19,7 @@ export class WebOSAdapter extends NativeAdapter {
 
   async load(url: string, opts: AdapterLoadOptions, onFatal: Parameters<NativeAdapter['load']>[2]) {
     this.isHls = /\.m3u8(\?|$)/i.test(url);
-    return super.load(url, opts, onFatal);
+    return super.load(viaKnownIp(url), opts, onFatal);
   }
 
   protected setSource(url: string, opts: AdapterLoadOptions) {
