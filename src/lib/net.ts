@@ -86,6 +86,7 @@ export function explainFailure(status: number, body = ''): string {
   if (body.indexOf(SVC_MARK) === 0) {
     const m = body.slice(SVC_MARK.length);
     if (m === 'Upstream timeout') return 'Sunucu yanıt vermedi (zaman aşımı). Adresi ve portu kontrol et. [kod: T1]';
+    if (m.indexOf('TLS') === 0) return 'Sunucunun güvenlik sertifikası doğrulanamadı. Adresi http:// ile dene. [kod: ' + m.replace(/\s+/g, '-') + ']';
     if (m.indexOf('DNS') === 0) return 'Sunucu adresi bulunamadı. Adreste yazım hatası olabilir. [kod: ' + m.replace(/\s+/g, '-') + ']';
     if (m.indexOf('ECONNREFUSED') >= 0)
       return 'Sunucu bağlantıyı kabul etmedi. Adreste port (ör. :8080) eksik ya da yanlış olabilir. [kod: REFUSED]';

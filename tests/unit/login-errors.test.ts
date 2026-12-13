@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeServer } from '../../src/providers/xtream';
+import { normalizeServer, serverVariants } from '../../src/providers/xtream';
 import { explainFailure } from '../../src/lib/net';
 
 describe('normalizeServer', () => {
@@ -47,5 +47,14 @@ describe('describeReply', () => {
     expect(describeReply('')).toBe('Yanıt: boş');
     expect(describeReply('<html><head><title>Access denied</title></head></html>')).toBe('Yanıt: "Access denied"');
     expect(describeReply('error http://x.y/get.php?username=a&password=b')).not.toMatch(/x\.y|=a|=b/);
+  });
+});
+
+describe('serverVariants', () => {
+  it('tries the other scheme on the same port', () => {
+    expect(serverVariants('http://a.xyz:8080')).toEqual(['https://a.xyz:8080']);
+  });
+  it('tries port 8080 and the other scheme when no port is given', () => {
+    expect(serverVariants('http://a.xyz')).toEqual(['http://a.xyz:8080', 'https://a.xyz:8080', 'https://a.xyz']);
   });
 });

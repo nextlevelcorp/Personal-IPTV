@@ -16,7 +16,7 @@ import type { Progress } from './lib/progress';
 import { canRememberCredentials, clearAccount, loadAccount, saveAccount, saveLastChannel, type Account } from './lib/storage';
 import { DEMO_ONLY, GATEWAY } from './lib/build';
 import { checkVideo, gatewayLogout, isGatewayAccount, VIDEO_CHECK_TEXT, type VideoCheck } from './lib/gateway';
-import { credsFromM3uUrl, isShortLink, loadLive, loadM3U, resolveServer } from './providers/xtream';
+import { credsFromM3uUrl, isShortLink, loadLive, loadM3U, resolveServer, serverVariants } from './providers/xtream';
 import { resolveRedirects } from './lib/net';
 import { playableUrl, vodSourceFor } from './lib/source';
 import { focusFirst } from './lib/spatialNav';
@@ -94,6 +94,25 @@ export function App() {
         const apiFailed = /\[kod: (JSON|EMPTY)\]|\(404\)/.test((e as Error).message);
         const viaApi = account.kind === 'xtream' || (account.kind === 'm3u' && !account.plain && !!credsFromM3uUrl(account.url));
         if (!apiFailed || !viaApi) throw e;
+        // The address may be right but on the other scheme or the usual panel port (8080).
+        let found: { account: Account; library: LiveLibrary } | null = null;
+        if (account.kind === 'xtream') {
+          for (const server of serverVariants(account.server)) {
+            const alt: Account = { ...account, server };
+            try {
+              found = { account: alt, library: await loadLibrary(alt) };
+              break;
+            } catch {
+              /* try the next one */
+            }
+          }
+        }
+        if (found) {
+          if (!found.library.channels.length) throw new Error('Bu hesapta canlı kanal bulunamadı');
+          if (remember && canRememberCredentials()) saveAccount(found.account);
+          setState({ phase: 'ready', account: found.account, library: found.library });
+          return;
+        }
         const list: Account = { kind: 'm3u', plain: true, url: account.kind === 'xtream' ? m3uUrlFor(account) : (account as { url: string }).url };
         try {
           library = await loadLibrary(list);

@@ -86,6 +86,7 @@ var publicReady = false;
 // are reached by IP; their certificates are verified against the roots shipped
 // in doh-roots.pem (the TV's Node.js 0.12 has a 2015 root store).
 var DOH_CA = [];
+var newRoots = {};
 try {
   DOH_CA = fs.readFileSync(pathLib.join(__dirname, 'doh-roots.pem'), 'utf8')
     .match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) || [];
@@ -170,6 +171,9 @@ function fetchUpstream(target, hops, cb, ua, first) {
   if (!allowed(u, hops > 0)) return cb({ status: 403, msg: 'Not allowed' });
   var lib = u.protocol === 'https:' ? https : http;
   var ip = dnsCache[u.hostname];
+  // This TV's Node.js has an old list of certificate authorities (no Let's Encrypt):
+  // after a certificate error, verify again against the bundled current roots.
+  var useRoots = u.protocol === 'https:' && !!newRoots[u.hostname] && DOH_CA.length > 0;
   // Login (player_api without an action) and M3U lists must not be empty.
   var isApi = /player_api\.php$/i.test(u.pathname);
   var plainLogin = isApi && !/[?&]action=/.test(u.search || '');
@@ -188,7 +192,8 @@ function fetchUpstream(target, hops, cb, ua, first) {
     port: u.port || (u.protocol === 'https:' ? 443 : 80),
     path: u.path || '/',
     method: 'GET',
-    agent: agents[u.protocol],
+    agent: useRoots ? false : agents[u.protocol],
+    ca: useRoots ? DOH_CA : undefined,
     headers: {
       'Host': u.host,
       'User-Agent': USER_AGENTS[ua],
@@ -275,6 +280,11 @@ function fetchUpstream(target, hops, cb, ua, first) {
         fetchUpstream(target, hops, cb, ua, first);
       });
     }
+    if (u.protocol === 'https:' && !useRoots && DOH_CA.length && /CERT|SIGNATURE|ISSUER/.test(code)) {
+      newRoots[u.hostname] = true;
+      return fetchUpstream(target, hops, cb, ua, first);
+    }
+    if (/CERT|SIGNATURE|ISSUER/.test(code)) return cb({ status: 502, msg: 'TLS ' + code });
     var msg = err && err.message === 'timeout' ? 'Upstream timeout'
       : code === 'ENOTFOUND' || code === 'EAI_AGAIN' ? 'DNS ' + code
       : code ? 'Network ' + code : 'Upstream error';
