@@ -92,8 +92,8 @@ export function explainFailure(status: number, body = ''): string {
     if (m.indexOf('HPE_') >= 0 || m.indexOf('Internal') === 0 || m === 'Bad upstream reply')
       return 'Sunucunun yanıtı okunamadı. Adres bir yönlendirme ya da kısa link ise asıl sunucu adresini dene. [kod: ' + m.replace(/\s+/g, '-') + ']';
     if (m.indexOf('Network') === 0) return 'Sunucuya bağlanılamadı. [kod: ' + m.replace(/\s+/g, '-') + ']';
-    if (m === 'Empty reply')
-      return 'Sunucu boş yanıt verdi; bilinen tüm oynatıcı kimlikleri denendi. Kullanıcı adı/şifreyi ve hesabın bu cihaza açık olup olmadığını sağlayıcına sor. [kod: EMPTY]';
+    if (m.indexOf('Empty reply') === 0)
+      return 'Sunucu boş yanıt verdi; bilinen tüm oynatıcı kimlikleri denendi. Kullanıcı adı/şifreyi ve hesabın bu cihaza açık olup olmadığını sağlayıcına sor. [kod: EMPTY ' + m.slice(12) + ']';
     if (m === 'Bad URL') return 'Sunucu adresi okunamadı. http:// ile başlayan tam adresi yaz. [kod: URL]';
     if (m === 'Not allowed') return 'Bu adres bir Xtream sunucusu gibi görünmüyor. [kod: PATH]';
     return 'Bağlantı servisi hata verdi. [kod: ' + m.replace(/\s+/g, '-') + ']';
@@ -120,14 +120,86 @@ export function viaKnownIp(url: string): string {
   return ip ? m[1] + ip + m[3] : url;
 }
 
-export async function getText(url: string, timeoutMs = 25000): Promise<string> {
+/** Set once a direct request from the TV's web engine worked: later calls go that way first. */
+let preferDirect = false;
+/** Why the last direct attempt failed (short, no URLs), shown in the error for diagnosis. */
+let directNote = '';
+
+/** On the TV, ask the server straight from the web engine (as other TV IPTV apps do).
+ *  Works when the server allows it (CORS); returns null when it does not or the reply is empty. */
+async function directText(url: string, timeoutMs: number): Promise<string | null> {
+  if (!/^https?:\/\//i.test(url)) return null;
+  let timer = 0;
   try {
-    return await getTextOnce(url, timeoutMs);
+    const res = await Promise.race([
+      fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' }),
+      new Promise<never>((_, reject) => {
+        timer = window.setTimeout(() => reject(new Error('timeout')), timeoutMs);
+      }),
+    ]);
+    if (!res.ok) {
+      directNote = 'doğrudan: ' + res.status;
+      return null;
+    }
+    const text = await res.text();
+    if (!text.trim()) {
+      directNote = 'doğrudan: boş';
+      return null;
+    }
+    directNote = '';
+    return text;
   } catch (e) {
-    // The TV may have stopped and restarted the local service (new port): start it again once.
-    if (isWebOS && /\[kod: LOCAL\]/.test((e as Error).message)) return getTextOnce(url, timeoutMs);
-    throw e;
+    directNote = (e as Error).message === 'timeout' ? 'doğrudan: zaman aşımı' : 'doğrudan: engellendi';
+    return null;
+  } finally {
+    window.clearTimeout(timer);
   }
+}
+
+function looksUsable(text: string): boolean {
+  const t = text.trim();
+  return t.length > 0 && t.charAt(0) !== '<';
+}
+
+export async function getText(url: string, timeoutMs = 25000): Promise<string> {
+  const tv = isWebOS && !!window.PalmServiceBridge;
+  if (tv && preferDirect) {
+    const d = await directText(url, timeoutMs);
+    if (d !== null) return d;
+  }
+  let text: string;
+  try {
+    try {
+      text = await getTextOnce(url, timeoutMs);
+    } catch (e) {
+      // The TV may have stopped and restarted the local service (new port): start it again once.
+      if (isWebOS && /\[kod: LOCAL\]/.test((e as Error).message)) text = await getTextOnce(url, timeoutMs);
+      else throw e;
+    }
+  } catch (e) {
+    if (!tv || preferDirect || e instanceof HttpError && e.status === 401) throw e;
+    const d = await directText(url, timeoutMs);
+    if (d === null) {
+      if (directNote) (e as Error).message += ' · ' + directNote;
+      throw e;
+    }
+    preferDirect = true;
+    return d;
+  }
+  // The service got an answer, but an empty or web-page one: the web engine may get the real one.
+  if (tv && !preferDirect && !looksUsable(text)) {
+    const d = await directText(url, timeoutMs);
+    if (d !== null && looksUsable(d)) {
+      preferDirect = true;
+      return d;
+    }
+  }
+  return text;
+}
+
+/** For error messages: how the direct route went, if it was tried. */
+export function directHint(): string {
+  return directNote ? ' · ' + directNote : '';
 }
 
 async function getTextOnce(url: string, timeoutMs: number): Promise<string> {
@@ -230,7 +302,7 @@ export async function getJSON<T>(url: string): Promise<T> {
   } catch {
     throw new Error(
       'Sunucudan beklenmeyen yanıt geldi. Adres bir Xtream sunucusu olmayabilir. [kod: JSON] ' +
-        describeReply(text) + ' (' + maskHost(url) + ')',
+        describeReply(text) + ' (' + maskHost(url) + ')' + directHint(),
     );
   }
 }

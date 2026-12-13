@@ -24,6 +24,8 @@ var urlLib = require('url');
 var dns = require('dns');
 var net = require('net');
 var stream = require('stream');
+var fs = require('fs');
+var pathLib = require('path');
 
 var service = new Service('com.personaliptv.app.service');
 
@@ -76,15 +78,81 @@ function allowed(u, isRedirect) {
 // to the address they give, still sending the real host name.
 var PUBLIC_DNS = ['1.1.1.1', '8.8.8.8', '9.9.9.9'];
 var dnsCache = {};
+var dnsVia = {};
 var publicReady = false;
+
+// Encrypted lookup (DNS over HTTPS) first: plain DNS on port 53, even to public
+// resolvers, can be intercepted and answered by the internet provider. Resolvers
+// are reached by IP; their certificates are verified against the roots shipped
+// in doh-roots.pem (the TV's Node.js 0.12 has a 2015 root store).
+var DOH_CA = [];
+try {
+  DOH_CA = fs.readFileSync(pathLib.join(__dirname, 'doh-roots.pem'), 'utf8')
+    .match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) || [];
+} catch (e) { /* no bundle: DoH is skipped */ }
+var DOH = [
+  { ip: '1.1.1.1', port: 443, path: '/dns-query?type=A&name=', name: 'cloudflare-dns.com' },
+  { ip: '8.8.8.8', port: 443, path: '/resolve?type=A&name=', name: 'dns.google' },
+  { ip: '9.9.9.9', port: 5053, path: '/dns-query?type=A&name=', name: 'dns.quad9.net' }
+];
+function dohLookup(host, cb, i) {
+  i = i || 0;
+  if (!DOH_CA.length || i >= DOH.length) return cb(new Error('doh failed'));
+  var d = DOH[i];
+  var finished = false;
+  function next() { if (!finished) { finished = true; dohLookup(host, cb, i + 1); } }
+  var req;
+  try {
+    req = https.request({
+      host: d.ip, port: d.port, path: d.path + encodeURIComponent(host), method: 'GET',
+      servername: d.name, ca: DOH_CA, agent: false,
+      headers: { 'Accept': 'application/dns-json', 'Host': d.name }
+    }, function (res) {
+      var body = '';
+      res.setEncoding('utf8');
+      res.on('data', function (c) { if (body.length < 65536) body += c; });
+      res.on('end', function () {
+        if (finished) return;
+        var found = null;
+        try {
+          var ans = JSON.parse(body).Answer || [];
+          for (var k = 0; k < ans.length; k++) if (ans[k].type === 1 && net.isIP(ans[k].data)) { found = ans[k].data; break; }
+        } catch (e) { /* not JSON */ }
+        if (!found) return next();
+        finished = true;
+        cb(null, found);
+      });
+    });
+  } catch (e) { return next(); }
+  // The certificate is checked against the resolver's name, not its IP.
+  req.on('socket', function (s) {
+    s.on('secureConnect', function () {
+      var cert = s.getPeerCertificate ? s.getPeerCertificate() : null;
+      var names = cert ? String(cert.subjectaltname || '') : '';
+      if (!s.authorized || names.indexOf(d.name) < 0) { req.abort(); next(); }
+    });
+  });
+  req.setTimeout(8000, function () { req.abort(); next(); });
+  req.on('error', next);
+  req.end();
+}
+
 function publicLookup(host, cb) {
   if (dnsCache[host]) return cb(null, dnsCache[host]);
+  dohLookup(host, function (err, found) {
+    if (!err) { dnsCache[host] = found; dnsVia[host] = 'doh'; return cb(null, found); }
+    udpLookup(host, cb);
+  });
+}
+
+function udpLookup(host, cb) {
   try {
     if (!publicReady) { dns.setServers(PUBLIC_DNS); publicReady = true; }
   } catch (e) { return cb(e); }
   dns.resolve4(host, function (err, list) {
     if (err || !list || !list.length) return cb(err || new Error('no address'));
     dnsCache[host] = list[0];
+    dnsVia[host] = 'udp';
     cb(null, list[0]);
   });
 }
@@ -190,7 +258,7 @@ function fetchUpstream(target, hops, cb, ua, first) {
       settled = true;
       done = true;
       if (canRetry) return fetchUpstream(target, hops, cb, nextUa, first);
-      cb({ status: 502, msg: 'Empty reply' });
+      cb({ status: 502, msg: 'Empty reply ' + (ip ? ip + '/' + dnsVia[u.hostname] : 'sys') });
     });
   }
   var done = false;
