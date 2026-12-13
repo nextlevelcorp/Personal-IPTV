@@ -40,10 +40,22 @@ function lunaCall<T>(method: string, params: Record<string, unknown>): Promise<T
 }
 
 let helper: Promise<{ port: number; token: string }> | null = null;
+
+// webOS stops an idle service after a few seconds; HTTP calls to it do not count as
+// activity, an open subscription does. Hold one for as long as the app runs.
+let keeper: InstanceType<NonNullable<Window['PalmServiceBridge']>> | null = null;
+function holdServiceOpen() {
+  const Bridge = window.PalmServiceBridge;
+  if (keeper || !Bridge) return;
+  keeper = new Bridge();
+  keeper.onservicecallback = () => {};
+  keeper.call(SERVICE_URI + 'keepAlive', JSON.stringify({ subscribe: true }));
+}
 function tvHelper() {
   if (!helper) {
     helper = lunaCall<LunaStart>('start', {}).then((r) => {
       if (!r.returnValue || !r.port || !r.token) throw new Error('TV bağlantı servisi başlatılamadı [kod: SVC-START' + (r.errorText ? ': ' + r.errorText : '') + ']');
+      holdServiceOpen();
       return { port: r.port, token: r.token };
     });
     helper.catch(() => {
@@ -93,6 +105,16 @@ export function explainFailure(status: number, body = ''): string {
 }
 
 export async function getText(url: string, timeoutMs = 25000): Promise<string> {
+  try {
+    return await getTextOnce(url, timeoutMs);
+  } catch (e) {
+    // The TV may have stopped and restarted the local service (new port): start it again once.
+    if (isWebOS && /\[kod: LOCAL\]/.test((e as Error).message)) return getTextOnce(url, timeoutMs);
+    throw e;
+  }
+}
+
+async function getTextOnce(url: string, timeoutMs: number): Promise<string> {
   let target = withRelay(url);
   if (isWebOS && window.PalmServiceBridge) {
     const h = await tvHelper();
@@ -153,12 +175,26 @@ export async function getText(url: string, timeoutMs = 25000): Promise<string> {
  *  On the TV, follow its redirects once and return where it really points. */
 export async function resolveRedirects(url: string): Promise<string> {
   if (!(isWebOS && window.PalmServiceBridge)) return url;
-  const h = await tvHelper();
-  const res = await fetch(`http://127.0.0.1:${h.port}/resolve?t=${h.token}&url=${encodeURIComponent(url)}`, {
-    credentials: 'omit',
-    cache: 'no-store',
-  });
-  const data = (await res.json()) as { url?: string; error?: string };
+  const ask = async () => {
+    const h = await tvHelper();
+    const res = await fetch(`http://127.0.0.1:${h.port}/resolve?t=${h.token}&url=${encodeURIComponent(url)}`, {
+      credentials: 'omit',
+      cache: 'no-store',
+    });
+    return (await res.json()) as { url?: string; error?: string };
+  };
+  let data: { url?: string; error?: string };
+  try {
+    data = await ask();
+  } catch {
+    helper = null; // the service may have been restarted: start it again once
+    try {
+      data = await ask();
+    } catch {
+      helper = null;
+      throw new Error('TV bağlantı servisine ulaşılamadı. Uygulamayı kapatıp yeniden aç. [kod: LOCAL-R]');
+    }
+  }
   if (!data.url) throw new Error(explainFailure(502, SVC_MARK + (data.error || 'Upstream error')).replace('[kod: ', '[kod: KISA-LINK-'));
   return data.url;
 }

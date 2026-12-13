@@ -25,6 +25,30 @@ for (const f of readdirSync(join(dist, 'assets')).filter((n) => n.endsWith('.js'
   }
 }
 
+// The background service runs on Node.js 0.12 on webOS 4.x TVs (ES5 only). One call to
+// a newer API there breaks every login, so refuse them before packaging.
+{
+  const src = readFileSync(join(root, 'webos', 'service', 'service.js'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:'])\/\/.*$/gm, '$1');
+  const rules = [
+    [/=>/, 'arrow function'],
+    [/\b(let|const|class)\s/, 'let/const/class'],
+    [/`/, 'template string'],
+    [/\.\.\.[A-Za-z_]/, 'spread'],
+    [/Object\.(assign|entries|values)\b/, 'Object.assign/entries/values'],
+    [/Buffer\.(from|alloc)\b/, 'Buffer.from/alloc'],
+    [/\.(startsWith|endsWith|includes|padStart|padEnd|repeat|find|findIndex)\(/, 'ES2015+ string/array method'],
+    [/\bnew\s+(urlLib\.)?URL\b|\burl\.URL\b/, 'WHATWG URL class'],
+    [/\b(Promise|Symbol|Map|Set|WeakMap|Array\.from|async|await)\b/, 'ES2015+ built-in'],
+  ];
+  const hits = rules.filter(([re]) => re.test(src)).map(([, name]) => name);
+  if (hits.length) {
+    console.error('webos/service/service.js uses features Node.js 0.12 (webOS 4.x) lacks: ' + hits.join(', '));
+    process.exit(1);
+  }
+}
+
 // appinfo.json with the version from package.json
 const info = JSON.parse(readFileSync(join(root, 'webos', 'appinfo.json'), 'utf8'));
 info.version = pkg.version;
