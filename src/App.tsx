@@ -96,14 +96,17 @@ export function App() {
         if (!apiFailed || !viaApi) throw e;
         // The address may be right but on the other scheme or the usual panel port (8080).
         let found: { account: Account; library: LiveLibrary } | null = null;
+        const tried: string[] = [];
         if (account.kind === 'xtream') {
           for (const server of serverVariants(account.server)) {
             const alt: Account = { ...account, server };
             try {
               found = { account: alt, library: await loadLibrary(alt) };
               break;
-            } catch {
-              /* try the next one */
+            } catch (err) {
+              // Keep a short trace (status or code) of what the other addresses answered.
+              const c = /\[kod: [^\]]+\]|\(\d{3}\)/.exec((err as Error).message);
+              if (c) tried.push(server.replace(/^(https?):\/\/[^:/]+/, '$1') + ' ' + c[0]);
             }
           }
         }
@@ -117,6 +120,7 @@ export function App() {
         try {
           library = await loadLibrary(list);
         } catch {
+          if (tried.length) (e as Error).message += ' · ' + tried.join(' · ');
           throw e;
         }
         account = list;

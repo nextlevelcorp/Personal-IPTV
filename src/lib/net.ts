@@ -105,7 +105,7 @@ export function explainFailure(status: number, body = ''): string {
   if (status === 404) return 'Sunucu adresinde Xtream girişi bulunamadı (404). Adresi ve portu kontrol et.';
   if (status === 429) return 'Sağlayıcı çok fazla deneme nedeniyle geçici olarak engelledi (429). Birkaç dakika sonra dene.';
   if (status >= 500) return `Sağlayıcının sunucusu hata verdi (${status}). Biraz sonra tekrar dene.`;
-  return `Sunucu hata verdi (${status})`;
+  return `Sunucu hata verdi (${status})` + (body.trim() ? '. ' + describeReply(body) : '');
 }
 
 // Hosts the TV could only reach through the service's public-DNS fallback, and the
