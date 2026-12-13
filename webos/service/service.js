@@ -6,6 +6,9 @@
 // for the app. Large channel lists stream through it without size limits of
 // the Luna bus.
 //
+// Runtime: webOS 4.x TVs run this on Node.js 0.12 (ES5, no Object.assign, no URL
+// class, no Buffer.from). scripts/package-webos.mjs refuses newer syntax and APIs.
+//
 // Safety rules:
 //  - listens on 127.0.0.1 only, and every request needs a random per-start token
 //  - only Xtream / M3U API paths are fetched (not an open proxy)
@@ -20,6 +23,14 @@ var crypto = require('crypto');
 var urlLib = require('url');
 
 var service = new Service('com.personaliptv.app.service');
+
+function extend(target) {
+  for (var i = 1; i < arguments.length; i++) {
+    var src = arguments[i];
+    for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) target[k] = src[k];
+  }
+  return target;
+}
 
 // Some panels live under a sub-folder (http://host/panel/player_api.php), so only the file name is checked.
 var ALLOWED_PATH = /\/(player_api|get|xmltv|panel_api)\.php$/i;
@@ -166,7 +177,7 @@ function handle(req, res) {
   var cors = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
   if (u.pathname === '/resolve' && u.query.t === token && req.method === 'GET') {
     return resolveBase(String(u.query.url || ''), 0, function (err, finalUrl) {
-      res.writeHead(err ? 502 : 200, Object.assign({}, cors, { 'Content-Type': 'application/json' }));
+      res.writeHead(err ? 502 : 200, extend({}, cors, { 'Content-Type': 'application/json' }));
       res.end(JSON.stringify(err ? { error: err } : { url: finalUrl }));
     });
   }
@@ -183,7 +194,7 @@ function handle(req, res) {
     var stream = up;
     if (enc === 'gzip') stream = up.pipe(zlib.createGunzip());
     else if (enc === 'deflate') stream = up.pipe(zlib.createInflate());
-    var headers = Object.assign({}, cors, {
+    var headers = extend({}, cors, {
       'Content-Type': up.headers['content-type'] || 'text/plain; charset=utf-8',
       'X-Upstream-Status': String(up.statusCode)
     });
@@ -225,6 +236,20 @@ service.register('start', function (message) {
 });
 
 process.on('uncaughtException', function (e) { console.error('[ptv-service]', String(e && e.message).replace(/https?:\/\/\S+/g, '[url]')); });
+
+// The app holds this subscription open while it runs. An open subscription keeps
+// the service from being stopped by webOS's 5-second idle timer, because the
+// app's HTTP requests to 127.0.0.1 do not count as service activity.
+var keepers = [];
+service.register('keepAlive', function (message) {
+  message.respond({ returnValue: true, subscribed: !!message.isSubscription });
+  if (message.isSubscription) keepers.push(message);
+}, function (message) {
+  var i = keepers.indexOf(message);
+  if (i >= 0) keepers.splice(i, 1);
+});
+// Extra margin between app requests (seconds); ignored by libraries without it.
+try { service.activityManager.idleTimeout = 60; } catch (e) { /* older library */ }
 
 // Keep the service alive while the app uses it.
 service.activityManager.create('ptv-keepalive', function () {});
