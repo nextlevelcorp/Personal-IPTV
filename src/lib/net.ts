@@ -158,11 +158,6 @@ async function directText(url: string, timeoutMs: number): Promise<string | null
   }
 }
 
-function looksUsable(text: string): boolean {
-  const t = text.trim();
-  return t.length > 0 && t.charAt(0) !== '<';
-}
-
 export async function getText(url: string, timeoutMs = 25000): Promise<string> {
   const tv = isWebOS && !!window.PalmServiceBridge;
   if (tv && preferDirect) {
@@ -179,7 +174,9 @@ export async function getText(url: string, timeoutMs = 25000): Promise<string> {
       else throw e;
     }
   } catch (e) {
-    if (!tv || preferDirect || e instanceof HttpError && e.status === 401) throw e;
+    // Only when the service could not get any answer: an empty or refused one would just be
+    // asked again (every extra request counts against the panel's flood limit).
+    if (!tv || preferDirect || (e instanceof HttpError && /\[kod: (EMPTY|4\d\d)|\((4\d\d)\)/.test(e.message))) throw e;
     const d = await directText(url, timeoutMs);
     if (d === null) {
       if (directNote) (e as Error).message += ' · ' + directNote;
@@ -187,14 +184,6 @@ export async function getText(url: string, timeoutMs = 25000): Promise<string> {
     }
     preferDirect = true;
     return d;
-  }
-  // The service got an answer, but an empty or web-page one: the web engine may get the real one.
-  if (tv && !preferDirect && !looksUsable(text)) {
-    const d = await directText(url, timeoutMs);
-    if (d !== null && looksUsable(d)) {
-      preferDirect = true;
-      return d;
-    }
   }
   return text;
 }
