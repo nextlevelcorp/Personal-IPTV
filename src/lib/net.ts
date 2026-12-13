@@ -92,6 +92,8 @@ export function explainFailure(status: number, body = ''): string {
     if (m.indexOf('HPE_') >= 0 || m.indexOf('Internal') === 0 || m === 'Bad upstream reply')
       return 'Sunucunun yanıtı okunamadı. Adres bir yönlendirme ya da kısa link ise asıl sunucu adresini dene. [kod: ' + m.replace(/\s+/g, '-') + ']';
     if (m.indexOf('Network') === 0) return 'Sunucuya bağlanılamadı. [kod: ' + m.replace(/\s+/g, '-') + ']';
+    if (m === 'Empty reply')
+      return 'Sunucu boş yanıt verdi; bilinen tüm oynatıcı kimlikleri denendi. Kullanıcı adı/şifreyi ve hesabın bu cihaza açık olup olmadığını sağlayıcına sor. [kod: EMPTY]';
     if (m === 'Bad URL') return 'Sunucu adresi okunamadı. http:// ile başlayan tam adresi yaz. [kod: URL]';
     if (m === 'Not allowed') return 'Bu adres bir Xtream sunucusu gibi görünmüyor. [kod: PATH]';
     return 'Bağlantı servisi hata verdi. [kod: ' + m.replace(/\s+/g, '-') + ']';

@@ -23,6 +23,7 @@ var crypto = require('crypto');
 var urlLib = require('url');
 var dns = require('dns');
 var net = require('net');
+var stream = require('stream');
 
 var service = new Service('com.personaliptv.app.service');
 
@@ -47,7 +48,11 @@ var USER_AGENTS = [
   'Mozilla/5.0 (Web0S; Linux) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/87.0 Safari/537.36',
   'IPTVSmartersPro',
   'okhttp/4.12.0',
-  'VLC/3.0.20 LibVLC/3.0.20'
+  'VLC/3.0.20 LibVLC/3.0.20',
+  'IPTV Smarters/1.0.3 (iPad; iOS 16.6; Scale/2.00)',
+  'TiviMate/4.7.0 (Android 11)',
+  'Lavf/58.76.100',
+  'Dalvik/2.1.0 (Linux; U; Android 9; SM8000PLA Build/PKQ1)'
 ];
 var uaIndex = 0;
 var RETRY_STATUS = { 400: 1, 401: 1, 403: 1, 405: 1, 406: 1, 429: 1, 444: 1, 451: 1, 456: 1, 502: 1, 503: 1, 512: 1, 520: 1, 521: 1, 884: 1 };
@@ -84,8 +89,12 @@ function publicLookup(host, cb) {
   });
 }
 
-function fetchUpstream(target, hops, cb, ua) {
+function fetchUpstream(target, hops, cb, ua, first) {
   if (ua == null) ua = uaIndex;
+  if (first == null) first = ua;
+  // The next identity to try, going round the list once from the one that worked last.
+  var nextUa = (ua + 1) % USER_AGENTS.length;
+  var canRetry = nextUa !== first;
   var u;
   // Legacy url.parse on purpose: the WHATWG URL class is missing in the Node.js of older TVs (webOS 4.x).
   try { u = urlLib.parse(target); } catch (e) { u = null; }
@@ -131,19 +140,47 @@ function fetchUpstream(target, hops, cb, ua) {
       if (hops >= MAX_REDIRECTS) return cb({ status: 508, msg: 'Too many redirects' });
       var next;
       try { next = urlLib.resolve(target, loc); } catch (e) { return cb({ status: 502, msg: 'Bad redirect' }); }
-      return fetchUpstream(next, hops + 1, cb, ua);
+      return fetchUpstream(next, hops + 1, cb, ua, first);
     }
     // The Xtream API answers JSON. A web page instead often means the panel shows
     // unknown clients something else: try the next player identity.
     var webPage = /player_api\.php$/i.test(u.pathname) && /html/i.test(String(res.headers['content-type'] || ''));
-    if ((RETRY_STATUS[res.statusCode] || webPage) && ua + 1 < USER_AGENTS.length) {
+    if ((RETRY_STATUS[res.statusCode] || webPage) && canRetry) {
       res.resume();
       done = true;
-      return fetchUpstream(target, hops, cb, ua + 1);
+      return fetchUpstream(target, hops, cb, nextUa, first);
     }
+    if (/player_api\.php$/i.test(u.pathname) && res.statusCode < 300) return checkNotEmpty(res);
     if (res.statusCode < 400) uaIndex = ua;
     done = true;
     cb(null, res);
+  }
+  // Some panels answer 200 with an empty body to clients they do not know. Wait for the
+  // first bytes of an API reply; if none come, ask again as the next player identity.
+  function checkNotEmpty(res) {
+    var settled = false;
+    res.once('data', function (chunk) {
+      if (settled) return;
+      settled = true;
+      res.pause();
+      var pt = new stream.PassThrough();
+      pt.statusCode = res.statusCode;
+      pt.headers = res.headers;
+      pt.destroy = function () { res.destroy(); };
+      pt.write(chunk);
+      res.pipe(pt);
+      res.resume();
+      uaIndex = ua;
+      done = true;
+      cb(null, pt);
+    });
+    res.once('end', function () {
+      if (settled) return;
+      settled = true;
+      done = true;
+      if (canRetry) return fetchUpstream(target, hops, cb, nextUa, first);
+      cb({ status: 502, msg: 'Empty reply' });
+    });
   }
   var done = false;
   req.setTimeout(TIMEOUT_MS, function () { req.destroy(new Error('timeout')); });
@@ -152,18 +189,18 @@ function fetchUpstream(target, hops, cb, ua) {
     done = true;
     var code = err && err.code ? String(err.code) : '';
     // A reset connection is how some panels refuse an unknown player: try the next identity.
-    if ((code === 'ECONNRESET' || code === 'EPIPE') && ua + 1 < USER_AGENTS.length) return fetchUpstream(target, hops, cb, ua + 1);
+    if ((code === 'ECONNRESET' || code === 'EPIPE') && canRetry) return fetchUpstream(target, hops, cb, nextUa, first);
     if ((code === 'ENOTFOUND' || code === 'EAI_AGAIN') && !ip && !net.isIP(u.hostname)) {
       return publicLookup(u.hostname, function (lookupErr) {
         if (lookupErr) return cb({ status: 502, msg: 'DNS ' + code });
-        fetchUpstream(target, hops, cb, ua);
+        fetchUpstream(target, hops, cb, ua, first);
       });
     }
     var msg = err && err.message === 'timeout' ? 'Upstream timeout'
       : code === 'ENOTFOUND' || code === 'EAI_AGAIN' ? 'DNS ' + code
       : code ? 'Network ' + code : 'Upstream error';
     // A broken reply from one host may be fine with another client identity.
-    if (code.indexOf('HPE_') === 0 && ua + 1 < USER_AGENTS.length) return fetchUpstream(target, hops, cb, ua + 1);
+    if (code.indexOf('HPE_') === 0 && canRetry) return fetchUpstream(target, hops, cb, nextUa, first);
     cb({ status: 502, msg: msg });
   });
   req.end();
