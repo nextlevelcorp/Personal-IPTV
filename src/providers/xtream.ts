@@ -77,6 +77,29 @@ export function isShortLink(server: string): boolean {
 }
 
 /** Turns a short-link server address into the panel it points to (TV only; elsewhere unchanged). */
+/** Other likely addresses of the same panel: the other scheme, and the common panel port 8080. */
+export function serverVariants(server: string): string[] {
+  const m = /^(https?):\/\/([^/:?#]+)(?::(\d+))?(\/[^?#]*)?$/i.exec(server.trim());
+  if (!m) return [];
+  const scheme = m[1].toLowerCase();
+  const other = scheme === 'http' ? 'https' : 'http';
+  const host = m[2];
+  const path = (m[4] || '').replace(/\/+$/, '');
+  const out: string[] = [];
+  const add = (sch: string, port?: string) => {
+    const u = sch + '://' + host + (port ? ':' + port : '') + path;
+    if (u !== server.replace(/\/+$/, '') && out.indexOf(u) < 0) out.push(u);
+  };
+  if (m[3]) {
+    add(other, m[3]);
+  } else {
+    add(scheme, '8080');
+    add(other, '8080');
+    add(other);
+  }
+  return out;
+}
+
 export async function resolveServer(server: string): Promise<string> {
   if (!isShortLink(server)) return server;
   const finalUrl = await resolveRedirects(server);
