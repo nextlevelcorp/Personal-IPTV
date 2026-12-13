@@ -226,8 +226,26 @@ export async function getJSON<T>(url: string): Promise<T> {
   try {
     return JSON.parse(text) as T;
   } catch {
-    throw new Error('Sunucudan beklenmeyen yanıt geldi. Adres bir Xtream sunucusu olmayabilir. [kod: JSON]');
+    throw new Error(
+      'Sunucudan beklenmeyen yanıt geldi. Adres bir Xtream sunucusu olmayabilir. [kod: JSON] ' +
+        describeReply(text) + ' (' + maskHost(url) + ')',
+    );
   }
+}
+
+/** A short, credential-free hint of what came back instead of JSON (page title or first words). */
+export function describeReply(text: string): string {
+  const t = text.trim();
+  if (!t) return 'Yanıt: boş';
+  const title = /<title[^>]*>([^<]{0,200})<\/title>/i.exec(t);
+  let hint = title ? title[1] : t.replace(/<[^>]*>/g, ' ');
+  hint = hint
+    .replace(/https?:\/\/\S+/gi, '[adres]')
+    .replace(/(username|password|user|pass)=[^&\s"']*/gi, '$1=…')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 60);
+  return 'Yanıt: "' + (hint || t.slice(0, 1)) + '"';
 }
 
 /** Media (video/images) is loaded straight by the <video>/<img> element.

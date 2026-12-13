@@ -133,7 +133,10 @@ function fetchUpstream(target, hops, cb, ua) {
       try { next = urlLib.resolve(target, loc); } catch (e) { return cb({ status: 502, msg: 'Bad redirect' }); }
       return fetchUpstream(next, hops + 1, cb, ua);
     }
-    if (RETRY_STATUS[res.statusCode] && ua + 1 < USER_AGENTS.length) {
+    // The Xtream API answers JSON. A web page instead often means the panel shows
+    // unknown clients something else: try the next player identity.
+    var webPage = /player_api\.php$/i.test(u.pathname) && /html/i.test(String(res.headers['content-type'] || ''));
+    if ((RETRY_STATUS[res.statusCode] || webPage) && ua + 1 < USER_AGENTS.length) {
       res.resume();
       done = true;
       return fetchUpstream(target, hops, cb, ua + 1);
