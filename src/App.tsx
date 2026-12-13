@@ -16,7 +16,8 @@ import type { Progress } from './lib/progress';
 import { canRememberCredentials, clearAccount, loadAccount, saveAccount, saveLastChannel, type Account } from './lib/storage';
 import { DEMO_ONLY, GATEWAY } from './lib/build';
 import { checkVideo, gatewayLogout, isGatewayAccount, VIDEO_CHECK_TEXT, type VideoCheck } from './lib/gateway';
-import { credsFromM3uUrl, loadLive, loadM3U } from './providers/xtream';
+import { credsFromM3uUrl, isShortLink, loadLive, loadM3U, resolveServer } from './providers/xtream';
+import { resolveRedirects } from './lib/net';
 import { playableUrl, vodSourceFor } from './lib/source';
 import { focusFirst } from './lib/spatialNav';
 import { demoLibrary } from './lib/demo';
@@ -40,6 +41,13 @@ export async function loadLibrary(a: Account): Promise<LiveLibrary> {
   if (a.kind === 'xtream') return loadLive(a);
   const creds = credsFromM3uUrl(a.url);
   return creds ? loadLive(creds) : loadM3U(a.url);
+}
+
+/** Providers sometimes give a tinyurl/bit.ly link as the address: swap it for where it points. */
+async function resolveShortLinks(a: Account): Promise<Account> {
+  if (a.kind === 'xtream') return { ...a, server: await resolveServer(a.server) };
+  if (a.kind === 'm3u' && isShortLink(a.url)) return { ...a, url: await resolveRedirects(a.url) };
+  return a;
 }
 
 type State =
@@ -68,9 +76,10 @@ export function App() {
   const [video, setVideo] = useState<VideoCheck | null>(null);
   const now = useNow(15000, !player);
 
-  const connect = useCallback(async (account: Account, remember: boolean) => {
+  const connect = useCallback(async (given: Account, remember: boolean) => {
     setState({ phase: 'loading' });
     try {
+      const account = await resolveShortLinks(given);
       const library = await loadLibrary(account);
       if (!library.channels.length) throw new Error('Bu hesapta canlı kanal bulunamadı');
       if (remember && (account.kind === 'demo' || canRememberCredentials() || (GATEWAY && isGatewayAccount(account)))) saveAccount(account);

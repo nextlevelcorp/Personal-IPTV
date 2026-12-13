@@ -1,4 +1,4 @@
-import { getJSON, getText, imageUrl } from '../lib/net';
+import { getJSON, getText, imageUrl, resolveRedirects } from '../lib/net';
 import type {
   AccountInfo, Catalog, Category, Channel, EpgEntry, Episode, LiveLibrary, MovieDetail, SeriesDetail, SeriesItem, VodItem,
 } from '../lib/types';
@@ -66,6 +66,23 @@ function toInfo(u: XUserInfo['user_info']): AccountInfo {
     maxConnections: u?.max_connections != null ? Number(u.max_connections) : undefined,
     activeConnections: u?.active_cons != null ? Number(u.active_cons) : undefined,
   };
+}
+
+/** Hosts that are only link shorteners / redirectors, never an IPTV panel. */
+const SHORTENER = /(^|\.)(tinyurl\.com|bit\.ly|t\.ly|cutt\.ly|is\.gd|v\.gd|rebrand\.ly|shorturl\.at|tiny\.cc|ow\.ly|rb\.gy|s\.id|goo\.su|clck\.ru)$/i;
+
+export function isShortLink(server: string): boolean {
+  const m = /^https?:\/\/([^/:?#]+)/i.exec(server.trim());
+  return !!m && SHORTENER.test(m[1]);
+}
+
+/** Turns a short-link server address into the panel it points to (TV only; elsewhere unchanged). */
+export async function resolveServer(server: string): Promise<string> {
+  if (!isShortLink(server)) return server;
+  const finalUrl = await resolveRedirects(server);
+  const real = normalizeServer(finalUrl);
+  if (isShortLink(real)) throw new Error('Kısa link bir sunucuya yönlendirmedi. Sağlayıcıdan asıl sunucu adresini iste. [kod: KISA-LINK]');
+  return real;
 }
 
 export async function login(c: XtreamCreds): Promise<AccountInfo> {
