@@ -27,3 +27,16 @@ describe('explainFailure', () => {
     expect(explainFailure(503)).toContain('503');
   });
 });
+
+describe('short links', () => {
+  it('recognises link shorteners only', async () => {
+    const { isShortLink } = await import('../../src/providers/xtream');
+    expect(isShortLink('http://tinyurl.com/abc')).toBe(true);
+    expect(isShortLink('https://bit.ly/x')).toBe(true);
+    expect(isShortLink('http://panel.example:8080')).toBe(false);
+    expect(isShortLink('http://nottinyurl.com.example/abc')).toBe(false);
+  });
+  it('explains a broken reply', () => {
+    expect(explainFailure(502, 'PTV-SVC Network HPE_CB_headers_complete')).toContain('kısa link');
+  });
+});

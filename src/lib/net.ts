@@ -76,6 +76,8 @@ export function explainFailure(status: number, body = ''): string {
     if (m.indexOf('DNS') === 0) return 'Sunucu adresi bulunamadı. Adreste yazım hatası olabilir. [kod: ' + m.replace(/\s+/g, '-') + ']';
     if (m.indexOf('ECONNREFUSED') >= 0)
       return 'Sunucu bağlantıyı kabul etmedi. Adreste port (ör. :8080) eksik ya da yanlış olabilir. [kod: REFUSED]';
+    if (m.indexOf('HPE_') >= 0 || m.indexOf('Internal') === 0 || m === 'Bad upstream reply')
+      return 'Sunucunun yanıtı okunamadı. Adres bir yönlendirme ya da kısa link ise asıl sunucu adresini dene. [kod: ' + m.replace(/\s+/g, '-') + ']';
     if (m.indexOf('Network') === 0) return 'Sunucuya bağlanılamadı. [kod: ' + m.replace(/\s+/g, '-') + ']';
     if (m === 'Bad URL') return 'Sunucu adresi okunamadı. http:// ile başlayan tam adresi yaz. [kod: URL]';
     if (m === 'Not allowed') return 'Bu adres bir Xtream sunucusu gibi görünmüyor. [kod: PATH]';
@@ -145,6 +147,20 @@ export async function getText(url: string, timeoutMs = 25000): Promise<string> {
   } finally {
     window.clearTimeout(timer);
   }
+}
+
+/** A provider may hand out a short link (tinyurl, bit.ly…) as the server address.
+ *  On the TV, follow its redirects once and return where it really points. */
+export async function resolveRedirects(url: string): Promise<string> {
+  if (!(isWebOS && window.PalmServiceBridge)) return url;
+  const h = await tvHelper();
+  const res = await fetch(`http://127.0.0.1:${h.port}/resolve?t=${h.token}&url=${encodeURIComponent(url)}`, {
+    credentials: 'omit',
+    cache: 'no-store',
+  });
+  const data = (await res.json()) as { url?: string; error?: string };
+  if (!data.url) throw new Error(explainFailure(502, SVC_MARK + (data.error || 'Upstream error')).replace('[kod: ', '[kod: KISA-LINK-'));
+  return data.url;
 }
 
 export async function getJSON<T>(url: string): Promise<T> {

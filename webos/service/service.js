@@ -61,7 +61,14 @@ function fetchUpstream(target, hops, cb, ua) {
   if (!u || !u.hostname) return cb({ status: 400, msg: 'Bad URL' });
   if (!allowed(u, hops > 0)) return cb({ status: 403, msg: 'Not allowed' });
   var lib = u.protocol === 'https:' ? https : http;
-  var req = lib.request({
+  var req;
+  try {
+    req = makeRequest();
+  } catch (e) {
+    // e.g. a redirect to an address with characters Node refuses
+    return cb({ status: 502, msg: 'Bad address ' + (e && e.code ? e.code : 'error') });
+  }
+  function makeRequest() { return lib.request({
     protocol: u.protocol,
     hostname: u.hostname,
     port: u.port || (u.protocol === 'https:' ? 443 : 80),
@@ -74,9 +81,19 @@ function fetchUpstream(target, hops, cb, ua) {
       'Accept-Encoding': 'gzip, deflate'
     }
   }, function (res) {
+    // Anything thrown here would surface as a cryptic parser error (HPE_CB_headers_complete).
+    try { onResponse(res); } catch (e) {
+      res.resume();
+      if (done) return;
+      done = true;
+      cb({ status: 502, msg: 'Internal ' + (e && (e.code || e.name) ? (e.code || e.name) : 'error') });
+    }
+  }); }
+  function onResponse(res) {
     var loc = res.headers.location;
     if (res.statusCode >= 300 && res.statusCode < 400 && loc) {
       res.resume();
+      done = true;
       if (hops >= MAX_REDIRECTS) return cb({ status: 508, msg: 'Too many redirects' });
       var next;
       try { next = urlLib.resolve(target, loc); } catch (e) { return cb({ status: 502, msg: 'Bad redirect' }); }
@@ -84,11 +101,13 @@ function fetchUpstream(target, hops, cb, ua) {
     }
     if (RETRY_STATUS[res.statusCode] && ua + 1 < USER_AGENTS.length) {
       res.resume();
+      done = true;
       return fetchUpstream(target, hops, cb, ua + 1);
     }
     if (res.statusCode < 400) uaIndex = ua;
+    done = true;
     cb(null, res);
-  });
+  }
   var done = false;
   req.setTimeout(TIMEOUT_MS, function () { req.destroy(new Error('timeout')); });
   req.on('error', function (err) {
@@ -100,14 +119,57 @@ function fetchUpstream(target, hops, cb, ua) {
     var msg = err && err.message === 'timeout' ? 'Upstream timeout'
       : code === 'ENOTFOUND' || code === 'EAI_AGAIN' ? 'DNS ' + code
       : code ? 'Network ' + code : 'Upstream error';
+    // A broken reply from one host may be fine with another client identity.
+    if (code.indexOf('HPE_') === 0 && ua + 1 < USER_AGENTS.length) return fetchUpstream(target, hops, cb, ua + 1);
     cb({ status: 502, msg: msg });
   });
+  req.end();
+}
+
+// Some providers hand out a short link (tinyurl, bit.ly) as the "server address".
+// Follow its redirects once and report only where it ends (no body is read).
+function resolveBase(target, hops, cb) {
+  var u;
+  try { u = urlLib.parse(target); } catch (e) { u = null; }
+  if (!u || !u.hostname || (u.protocol !== 'http:' && u.protocol !== 'https:')) return cb('Bad URL');
+  var lib = u.protocol === 'https:' ? https : http;
+  var finished = false;
+  function finish(err, url) { if (!finished) { finished = true; cb(err, url); } }
+  var req;
+  try {
+    req = lib.request({
+      protocol: u.protocol,
+      hostname: u.hostname,
+      port: u.port || (u.protocol === 'https:' ? 443 : 80),
+      path: u.path || '/',
+      method: 'GET',
+      headers: { 'User-Agent': USER_AGENTS[uaIndex], 'Accept': '*/*' }
+    }, function (res) {
+      try {
+        res.resume();
+        var loc = res.headers.location;
+        if (res.statusCode >= 300 && res.statusCode < 400 && loc && hops < 6) {
+          finished = true;
+          return resolveBase(urlLib.resolve(target, loc), hops + 1, cb);
+        }
+        finish(null, target);
+      } catch (e) { finish('Bad redirect'); }
+    });
+  } catch (e) { return cb('Bad URL'); }
+  req.setTimeout(15000, function () { req.abort(); finish('Upstream timeout'); });
+  req.on('error', function (err) { finish(err && err.code ? 'Network ' + err.code : 'Upstream error'); });
   req.end();
 }
 
 function handle(req, res) {
   var u = urlLib.parse(req.url, true);
   var cors = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
+  if (u.pathname === '/resolve' && u.query.t === token && req.method === 'GET') {
+    return resolveBase(String(u.query.url || ''), 0, function (err, finalUrl) {
+      res.writeHead(err ? 502 : 200, Object.assign({}, cors, { 'Content-Type': 'application/json' }));
+      res.end(JSON.stringify(err ? { error: err } : { url: finalUrl }));
+    });
+  }
   if (u.pathname !== '/fetch' || u.query.t !== token || req.method !== 'GET') {
     res.writeHead(404, cors);
     return res.end();
@@ -125,7 +187,13 @@ function handle(req, res) {
       'Content-Type': up.headers['content-type'] || 'text/plain; charset=utf-8',
       'X-Upstream-Status': String(up.statusCode)
     });
-    res.writeHead(up.statusCode, headers);
+    try {
+      res.writeHead(up.statusCode, headers);
+    } catch (e) {
+      up.resume();
+      res.writeHead(502, cors);
+      return res.end(SVC_MARK + 'Bad upstream reply');
+    }
     var total = 0;
     stream.on('data', function (chunk) {
       total += chunk.length;
