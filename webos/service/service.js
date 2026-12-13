@@ -47,9 +47,9 @@ var MAX_REDIRECTS = 3;
 // Some panels only answer known player apps. Try a browser first, then common
 // IPTV player identities, and remember the one that worked.
 var USER_AGENTS = [
-  'Mozilla/5.0 (Web0S; Linux) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/87.0 Safari/537.36',
-  // A phone and a desktop browser: some panels answer only clients that look like these.
+  // A phone browser first: the provider's panel answers it and refuses the TV's own identity.
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
+  'Mozilla/5.0 (Web0S; Linux) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/87.0 Safari/537.36',
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
   'IPTVSmartersPro',
   'okhttp/4.12.0',
@@ -71,8 +71,9 @@ function browserLike(ua, h) {
 }
 var MAX_TRIES = 4;
 var RETRY_GAP_MS = 700;
-// 418/429: the panel's flood protection. Asking again only extends the ban.
-var FLOOD_STATUS = { 418: 1, 429: 1 };
+// 429: the panel's flood protection. Asking again only extends the ban.
+// (418 is not: this provider uses it to refuse an identity, so the next one is tried.)
+var FLOOD_STATUS = { 429: 1 };
 var RETRY_STATUS = { 400: 1, 401: 1, 403: 1, 405: 1, 406: 1, 444: 1, 451: 1, 456: 1, 502: 1, 503: 1, 512: 1, 520: 1, 521: 1, 884: 1 };
 
 var token = crypto.randomBytes(18).toString('hex');

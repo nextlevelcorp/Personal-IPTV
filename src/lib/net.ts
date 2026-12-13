@@ -103,7 +103,7 @@ export function explainFailure(status: number, body = ''): string {
     return `Sağlayıcı girişi reddetti (${status}). Kullanıcı adı ve şifreyi büyük/küçük harfe dikkat ederek kontrol et. Hesap başka bir cihaza kilitliyse sağlayıcının izin vermesi gerekir.`;
   if (status === 400) return 'Sağlayıcı isteği kabul etmedi (400). Sunucu adresini kontrol et. [kod: 400]';
   if (status === 404) return 'Sunucu adresinde Xtream girişi bulunamadı (404). Adresi ve portu kontrol et.';
-  if (status === 418) return 'Sağlayıcı çok fazla deneme yapıldığı için bu interneti geçici olarak engelledi (418). 30 dakika hiçbir cihazdan denemeden bekle. [kod: 418]';
+  if (status === 418) return 'Sağlayıcı bu uygulamanın bağlantısını reddetti (418). Denenen kimliklerin hiçbiri kabul edilmedi. [kod: 418]';
   if (status === 429) return 'Sağlayıcı çok fazla deneme nedeniyle geçici olarak engelledi (429). Birkaç dakika sonra dene.';
   if (status >= 500) return `Sağlayıcının sunucusu hata verdi (${status}). Biraz sonra tekrar dene.`;
   return `Sunucu hata verdi (${status})` + (body.trim() ? '. ' + describeReply(body) : '');
