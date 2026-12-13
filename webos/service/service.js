@@ -223,7 +223,9 @@ function fetchUpstream(target, hops, cb, ua, first) {
     // The Xtream API answers JSON. A web page instead often means the panel shows
     // unknown clients something else: try the next player identity.
     var webPage = /player_api\.php$/i.test(u.pathname) && /html/i.test(String(res.headers['content-type'] || ''));
-    if ((RETRY_STATUS[res.statusCode] || webPage) && canRetry) {
+    // Any refusal except "not found" may be about the player identity (some panels use 455/456).
+    var refused = RETRY_STATUS[res.statusCode] || (res.statusCode >= 400 && res.statusCode < 500 && res.statusCode !== 404);
+    if ((refused || webPage) && canRetry) {
       res.resume();
       done = true;
       return fetchUpstream(target, hops, cb, nextUa, first);
