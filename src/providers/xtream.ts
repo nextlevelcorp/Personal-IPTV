@@ -80,7 +80,10 @@ export function isShortLink(server: string): boolean {
 export async function resolveServer(server: string): Promise<string> {
   if (!isShortLink(server)) return server;
   const finalUrl = await resolveRedirects(server);
-  const real = normalizeServer(finalUrl);
+  // Other players use only the host the link points to; a path there (a portal page,
+  // /c/ for set-top boxes…) is not where the Xtream API lives.
+  const m = /^(https?:\/\/[^/?#]+)/i.exec(finalUrl.trim());
+  const real = normalizeServer(m ? m[1] : finalUrl);
   if (isShortLink(real)) throw new Error('Kısa link bir sunucuya yönlendirmedi. Sağlayıcıdan asıl sunucu adresini iste. [kod: KISA-LINK]');
   return real;
 }

@@ -139,10 +139,14 @@ function fetchUpstream(target, hops, cb, ua) {
 
 // Some providers hand out a short link (tinyurl, bit.ly) as the "server address".
 // Follow its redirects once and report only where it ends (no body is read).
-function resolveBase(target, hops, cb) {
+// Stops as soon as a redirect leaves the short-link host: the panel itself is never asked
+// (its home page often redirects again, to a web page that is not the API).
+function resolveBase(target, hops, cb, startHost) {
   var u;
   try { u = urlLib.parse(target); } catch (e) { u = null; }
   if (!u || !u.hostname || (u.protocol !== 'http:' && u.protocol !== 'https:')) return cb('Bad URL');
+  if (startHost == null) startHost = u.hostname.toLowerCase();
+  else if (u.hostname.toLowerCase() !== startHost) return cb(null, target);
   var lib = u.protocol === 'https:' ? https : http;
   var finished = false;
   function finish(err, url) { if (!finished) { finished = true; cb(err, url); } }
@@ -161,7 +165,7 @@ function resolveBase(target, hops, cb) {
         var loc = res.headers.location;
         if (res.statusCode >= 300 && res.statusCode < 400 && loc && hops < 6) {
           finished = true;
-          return resolveBase(urlLib.resolve(target, loc), hops + 1, cb);
+          return resolveBase(urlLib.resolve(target, loc), hops + 1, cb, startHost);
         }
         finish(null, target);
       } catch (e) { finish('Bad redirect'); }
