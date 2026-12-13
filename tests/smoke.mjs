@@ -77,6 +77,15 @@ try {
     await p.waitForSelector('.home-screen, .error', { timeout: 20000 });
     check(await p.isVisible('.home-screen'), 'empty API answer falls back to the M3U list');
     await p.close();
+    const q = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    await q.goto('http://127.0.0.1:4173/?tv=1');
+    await q.waitForSelector('.login-card');
+    await q.click('[role=tab] >> text=M3U');
+    await q.fill('input[type=url]', 'http://127.0.0.1:8089/get.php?username=m3uonly&password=secret&type=m3u_plus');
+    await q.click('button[type=submit]');
+    await q.waitForSelector('.home-screen, .error', { timeout: 20000 });
+    check(await q.isVisible('.home-screen'), 'an M3U link of such a panel opens as a plain list');
+    await q.close();
   }
 
   await tv.fill('input[type=url]', '127.0.0.1:8089');

@@ -91,8 +91,10 @@ export function App() {
       } catch (e) {
         // Some panels answer the M3U list but not the Xtream API (other players then use
         // the list). Try that once before giving up.
-        if (account.kind !== 'xtream' || !/\[kod: (JSON|EMPTY)\]|\(404\)/.test((e as Error).message)) throw e;
-        const list: Account = { kind: 'm3u', plain: true, url: m3uUrlFor(account) };
+        const apiFailed = /\[kod: (JSON|EMPTY)\]|\(404\)/.test((e as Error).message);
+        const viaApi = account.kind === 'xtream' || (account.kind === 'm3u' && !account.plain && !!credsFromM3uUrl(account.url));
+        if (!apiFailed || !viaApi) throw e;
+        const list: Account = { kind: 'm3u', plain: true, url: account.kind === 'xtream' ? m3uUrlFor(account) : (account as { url: string }).url };
         try {
           library = await loadLibrary(list);
         } catch {
