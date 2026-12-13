@@ -1,6 +1,7 @@
 import { isWebOS } from './platform';
 import { getSettings } from './storage';
 import { GATEWAY, GATEWAY_BASE } from './build';
+import { maskHost } from './url';
 
 // All provider API traffic goes through getText().
 // - On the TV the request goes to our own background service (webos/service),
@@ -104,6 +105,19 @@ export function explainFailure(status: number, body = ''): string {
   return `Sunucu hata verdi (${status})`;
 }
 
+// Hosts the TV could only reach through the service's public-DNS fallback, and the
+// address it found. Video on those hosts must use the address, as the TV's own
+// player would ask the same (blocked) DNS.
+const knownIps: Record<string, string> = {};
+
+/** On the TV, swap a DNS-blocked host in a media URL for the address the service found. */
+export function viaKnownIp(url: string): string {
+  const m = /^(https?:\/\/)([^/:?#]+)(.*)$/i.exec(url);
+  if (!m) return url;
+  const ip = knownIps[m[2].toLowerCase()];
+  return ip ? m[1] + ip + m[3] : url;
+}
+
 export async function getText(url: string, timeoutMs = 25000): Promise<string> {
   try {
     return await getTextOnce(url, timeoutMs);
@@ -153,7 +167,15 @@ async function getTextOnce(url: string, timeoutMs: number): Promise<string> {
           /* ignore */
         }
       }
-      throw new HttpError(res.status, explainFailure(res.status, body));
+      let msg = explainFailure(res.status, body);
+      // Which host failed (shortened), so a short link's target can be checked from a screenshot.
+      if (body.indexOf(SVC_MARK) === 0) msg += ' (' + maskHost(url) + ')';
+      throw new HttpError(res.status, msg);
+    }
+    const pair = res.headers.get('X-PTV-Ip');
+    if (pair && pair.indexOf('=') > 0) {
+      const [host, ip] = pair.split('=');
+      if (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) knownIps[host.toLowerCase()] = ip;
     }
     return await res.text();
   } catch (e) {

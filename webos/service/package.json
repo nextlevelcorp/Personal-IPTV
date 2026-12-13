@@ -1,6 +1,6 @@
 {
   "name": "com.personaliptv.app.service",
-  "version": "0.5.6",
+  "version": "0.5.7",
   "description": "Fetches the IPTV provider API on behalf of the app (no CORS on TV)",
   "main": "service.js"
 }

@@ -21,6 +21,8 @@ var https = require('https');
 var zlib = require('zlib');
 var crypto = require('crypto');
 var urlLib = require('url');
+var dns = require('dns');
+var net = require('net');
 
 var service = new Service('com.personaliptv.app.service');
 
@@ -64,6 +66,24 @@ function allowed(u, isRedirect) {
   return isRedirect || ALLOWED_PATH.test(u.pathname);
 }
 
+// Some home internet providers hide IPTV hosts in their DNS. When the TV's normal
+// lookup fails, ask public resolvers instead (only for that host name) and connect
+// to the address they give, still sending the real host name.
+var PUBLIC_DNS = ['1.1.1.1', '8.8.8.8', '9.9.9.9'];
+var dnsCache = {};
+var publicReady = false;
+function publicLookup(host, cb) {
+  if (dnsCache[host]) return cb(null, dnsCache[host]);
+  try {
+    if (!publicReady) { dns.setServers(PUBLIC_DNS); publicReady = true; }
+  } catch (e) { return cb(e); }
+  dns.resolve4(host, function (err, list) {
+    if (err || !list || !list.length) return cb(err || new Error('no address'));
+    dnsCache[host] = list[0];
+    cb(null, list[0]);
+  });
+}
+
 function fetchUpstream(target, hops, cb, ua) {
   if (ua == null) ua = uaIndex;
   var u;
@@ -72,6 +92,7 @@ function fetchUpstream(target, hops, cb, ua) {
   if (!u || !u.hostname) return cb({ status: 400, msg: 'Bad URL' });
   if (!allowed(u, hops > 0)) return cb({ status: 403, msg: 'Not allowed' });
   var lib = u.protocol === 'https:' ? https : http;
+  var ip = dnsCache[u.hostname];
   var req;
   try {
     req = makeRequest();
@@ -81,12 +102,14 @@ function fetchUpstream(target, hops, cb, ua) {
   }
   function makeRequest() { return lib.request({
     protocol: u.protocol,
-    hostname: u.hostname,
+    hostname: ip || u.hostname,
+    servername: u.hostname,
     port: u.port || (u.protocol === 'https:' ? 443 : 80),
     path: u.path || '/',
     method: 'GET',
     agent: agents[u.protocol],
     headers: {
+      'Host': u.host,
       'User-Agent': USER_AGENTS[ua],
       'Accept': '*/*',
       'Accept-Encoding': 'gzip, deflate'
@@ -127,6 +150,12 @@ function fetchUpstream(target, hops, cb, ua) {
     var code = err && err.code ? String(err.code) : '';
     // A reset connection is how some panels refuse an unknown player: try the next identity.
     if ((code === 'ECONNRESET' || code === 'EPIPE') && ua + 1 < USER_AGENTS.length) return fetchUpstream(target, hops, cb, ua + 1);
+    if ((code === 'ENOTFOUND' || code === 'EAI_AGAIN') && !ip && !net.isIP(u.hostname)) {
+      return publicLookup(u.hostname, function (lookupErr) {
+        if (lookupErr) return cb({ status: 502, msg: 'DNS ' + code });
+        fetchUpstream(target, hops, cb, ua);
+      });
+    }
     var msg = err && err.message === 'timeout' ? 'Upstream timeout'
       : code === 'ENOTFOUND' || code === 'EAI_AGAIN' ? 'DNS ' + code
       : code ? 'Network ' + code : 'Upstream error';
@@ -200,8 +229,13 @@ function handle(req, res) {
     else if (enc === 'deflate') stream = up.pipe(zlib.createInflate());
     var headers = extend({}, cors, {
       'Content-Type': up.headers['content-type'] || 'text/plain; charset=utf-8',
-      'X-Upstream-Status': String(up.statusCode)
+      'X-Upstream-Status': String(up.statusCode),
+      'Access-Control-Expose-Headers': 'X-PTV-Ip'
     });
+    // Tell the app when this host only works through the public DNS answer, so video
+    // URLs on the same host can use that address too.
+    var asked = urlLib.parse(String(u.query.url || ''));
+    if (asked && asked.hostname && dnsCache[asked.hostname]) headers['X-PTV-Ip'] = asked.hostname + '=' + dnsCache[asked.hostname];
     try {
       res.writeHead(up.statusCode, headers);
     } catch (e) {
