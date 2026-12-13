@@ -69,7 +69,7 @@ function browserLike(ua, h) {
   h['Upgrade-Insecure-Requests'] = '1';
   return h;
 }
-var MAX_TRIES = 4;
+var MAX_TRIES = 2;
 var RETRY_GAP_MS = 700;
 // 429: the panel's flood protection. Asking again only extends the ban.
 // (418 is not: this provider uses it to refuse an identity, so the next one is tried.)
@@ -190,7 +190,7 @@ function fetchUpstream(target, hops, cb, ua, first) {
   if (first == null) first = ua;
   // The next identity to try, going round the list once from the one that worked last.
   var nextUa = (ua + 1) % USER_AGENTS.length;
-  // At most 4 identities per request, a moment apart: panels ban an address that asks too often.
+  // At most 2 identities per request, a moment apart: panels ban an address that asks too often.
   var canRetry = nextUa !== first && (ua - first + USER_AGENTS.length) % USER_AGENTS.length < MAX_TRIES - 1;
   var u;
   // Legacy url.parse on purpose: the WHATWG URL class is missing in the Node.js of older TVs (webOS 4.x).
