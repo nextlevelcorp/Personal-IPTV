@@ -48,6 +48,9 @@ var MAX_REDIRECTS = 3;
 // IPTV player identities, and remember the one that worked.
 var USER_AGENTS = [
   'Mozilla/5.0 (Web0S; Linux) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/87.0 Safari/537.36',
+  // A phone and a desktop browser: some panels answer only clients that look like these.
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
   'IPTVSmartersPro',
   'okhttp/4.12.0',
   'VLC/3.0.20 LibVLC/3.0.20',
@@ -57,6 +60,15 @@ var USER_AGENTS = [
   'Dalvik/2.1.0 (Linux; U; Android 9; SM8000PLA Build/PKQ1)'
 ];
 var uaIndex = 0;
+
+// A browser identity also gets the other headers a browser sends, or it does not look like one.
+function browserLike(ua, h) {
+  if (ua.indexOf('Mozilla/') !== 0) return h;
+  h['Accept'] = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
+  h['Accept-Language'] = 'tr-TR,tr;q=0.9,en;q=0.8';
+  h['Upgrade-Insecure-Requests'] = '1';
+  return h;
+}
 var RETRY_STATUS = { 400: 1, 401: 1, 403: 1, 405: 1, 406: 1, 429: 1, 444: 1, 451: 1, 456: 1, 502: 1, 503: 1, 512: 1, 520: 1, 521: 1, 884: 1 };
 
 var token = crypto.randomBytes(18).toString('hex');
@@ -194,13 +206,13 @@ function fetchUpstream(target, hops, cb, ua, first) {
     method: 'GET',
     agent: useRoots ? false : agents[u.protocol],
     ca: useRoots ? DOH_CA : undefined,
-    headers: {
+    headers: browserLike(USER_AGENTS[ua], {
       'Host': u.host,
       'User-Agent': USER_AGENTS[ua],
       'Accept': '*/*',
       // Uncompressed for the login call, so an empty answer can be recognised.
       'Accept-Encoding': plainLogin ? 'identity' : 'gzip, deflate'
-    }
+    })
   }, function (res) {
     // Anything thrown here would surface as a cryptic parser error (HPE_CB_headers_complete).
     try { onResponse(res); } catch (e) {
