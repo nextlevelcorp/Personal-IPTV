@@ -16,6 +16,7 @@ export function Login({ error, onSubmit }: { error?: string; onSubmit: (a: Accou
   const [password, setPassword] = useState('');
   const [m3u, setM3u] = useState('');
   const [remember, setRemember] = useState(false);
+  const [showPass, setShowPass] = useState(false);
   const rememberable = canRememberCredentials();
   const root = useRef<HTMLFormElement>(null);
 
@@ -97,8 +98,13 @@ export function Login({ error, onSubmit }: { error?: string; onSubmit: (a: Accou
             </label>
             <label className="field">
               <span>Şifre</span>
-              <input data-nav type="password" autoComplete="current-password" value={password}
+              <input data-nav type={showPass ? 'text' : 'password'} autoComplete="current-password" value={password}
+                autoCapitalize="off" autoCorrect="off" spellCheck={false}
                 onChange={(e) => setPassword(e.target.value)} onKeyDown={next} />
+            </label>
+            <label className="check-row">
+              <input data-nav type="checkbox" name="show-password" checked={showPass} onChange={(e) => setShowPass(e.target.checked)} />
+              <span>Şifreyi göster</span>
             </label>
           </>
         ) : (
