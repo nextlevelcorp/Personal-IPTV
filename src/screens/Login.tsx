@@ -9,13 +9,18 @@ import { gatewayAccount, gatewayLogin } from '../lib/gateway';
 
 type Mode = 'xtream' | 'm3u';
 
+// What was typed last time, kept in memory only (never stored), so a failed
+// login does not make the user type everything again with the TV remote.
+let draft = { mode: 'xtream' as Mode, server: '', username: '', password: '', m3u: '', remember: false };
+
 export function Login({ error, onSubmit }: { error?: string; onSubmit: (a: Account, remember: boolean) => void }) {
-  const [mode, setMode] = useState<Mode>('xtream');
-  const [server, setServer] = useState('');
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [m3u, setM3u] = useState('');
-  const [remember, setRemember] = useState(false);
+  const start = error ? draft : { ...draft, password: '', m3u: '', server: '', username: '' };
+  const [mode, setMode] = useState<Mode>(start.mode);
+  const [server, setServer] = useState(start.server);
+  const [username, setUsername] = useState(start.username);
+  const [password, setPassword] = useState(start.password);
+  const [m3u, setM3u] = useState(start.m3u);
+  const [remember, setRemember] = useState(start.remember);
   const [showPass, setShowPass] = useState(false);
   const rememberable = canRememberCredentials();
   const root = useRef<HTMLFormElement>(null);
@@ -24,6 +29,7 @@ export function Login({ error, onSubmit }: { error?: string; onSubmit: (a: Accou
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    draft = { mode, server, username, password, m3u, remember };
     if (mode === 'xtream') {
       if (!server.trim() || !username.trim() || !password) return;
       onSubmit({ kind: 'xtream', server: normalizeServer(server), username: username.trim(), password }, remember);

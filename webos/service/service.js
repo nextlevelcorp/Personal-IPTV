@@ -37,7 +37,7 @@ var USER_AGENTS = [
   'VLC/3.0.20 LibVLC/3.0.20'
 ];
 var uaIndex = 0;
-var RETRY_STATUS = { 401: 1, 403: 1, 405: 1, 406: 1, 429: 1, 444: 1, 451: 1, 456: 1, 502: 1, 503: 1, 512: 1, 520: 1, 521: 1, 884: 1 };
+var RETRY_STATUS = { 400: 1, 401: 1, 403: 1, 405: 1, 406: 1, 429: 1, 444: 1, 451: 1, 456: 1, 502: 1, 503: 1, 512: 1, 520: 1, 521: 1, 884: 1 };
 
 var token = crypto.randomBytes(18).toString('hex');
 var port = 0;
@@ -56,14 +56,16 @@ function allowed(u, isRedirect) {
 function fetchUpstream(target, hops, cb, ua) {
   if (ua == null) ua = uaIndex;
   var u;
-  try { u = new urlLib.URL(target); } catch (e) { return cb({ status: 400, msg: 'Bad URL' }); }
+  // Legacy url.parse on purpose: the WHATWG URL class is missing in the Node.js of older TVs (webOS 4.x).
+  try { u = urlLib.parse(target); } catch (e) { u = null; }
+  if (!u || !u.hostname) return cb({ status: 400, msg: 'Bad URL' });
   if (!allowed(u, hops > 0)) return cb({ status: 403, msg: 'Not allowed' });
   var lib = u.protocol === 'https:' ? https : http;
   var req = lib.request({
     protocol: u.protocol,
     hostname: u.hostname,
     port: u.port || (u.protocol === 'https:' ? 443 : 80),
-    path: u.pathname + u.search,
+    path: u.path || '/',
     method: 'GET',
     agent: agents[u.protocol],
     headers: {
@@ -77,7 +79,7 @@ function fetchUpstream(target, hops, cb, ua) {
       res.resume();
       if (hops >= MAX_REDIRECTS) return cb({ status: 508, msg: 'Too many redirects' });
       var next;
-      try { next = new urlLib.URL(loc, target).toString(); } catch (e) { return cb({ status: 502, msg: 'Bad redirect' }); }
+      try { next = urlLib.resolve(target, loc); } catch (e) { return cb({ status: 502, msg: 'Bad redirect' }); }
       return fetchUpstream(next, hops + 1, cb, ua);
     }
     if (RETRY_STATUS[res.statusCode] && ua + 1 < USER_AGENTS.length) {

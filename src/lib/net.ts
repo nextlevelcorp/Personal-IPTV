@@ -77,11 +77,13 @@ export function explainFailure(status: number, body = ''): string {
     if (m.indexOf('ECONNREFUSED') >= 0)
       return 'Sunucu bağlantıyı kabul etmedi. Adreste port (ör. :8080) eksik ya da yanlış olabilir. [kod: REFUSED]';
     if (m.indexOf('Network') === 0) return 'Sunucuya bağlanılamadı. [kod: ' + m.replace(/\s+/g, '-') + ']';
+    if (m === 'Bad URL') return 'Sunucu adresi okunamadı. http:// ile başlayan tam adresi yaz. [kod: URL]';
     if (m === 'Not allowed') return 'Bu adres bir Xtream sunucusu gibi görünmüyor. [kod: PATH]';
     return 'Bağlantı servisi hata verdi. [kod: ' + m.replace(/\s+/g, '-') + ']';
   }
   if (status === 401 || status === 403)
     return `Sağlayıcı girişi reddetti (${status}). Kullanıcı adı ve şifreyi büyük/küçük harfe dikkat ederek kontrol et. Hesap başka bir cihaza kilitliyse sağlayıcının izin vermesi gerekir.`;
+  if (status === 400) return 'Sağlayıcı isteği kabul etmedi (400). Sunucu adresini kontrol et. [kod: 400]';
   if (status === 404) return 'Sunucu adresinde Xtream girişi bulunamadı (404). Adresi ve portu kontrol et.';
   if (status === 429) return 'Sağlayıcı çok fazla deneme nedeniyle geçici olarak engelledi (429). Birkaç dakika sonra dene.';
   if (status >= 500) return `Sağlayıcının sunucusu hata verdi (${status}). Biraz sonra tekrar dene.`;
