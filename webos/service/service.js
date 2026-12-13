@@ -21,10 +21,23 @@ var urlLib = require('url');
 
 var service = new Service('com.personaliptv.app.service');
 
-var ALLOWED_PATH = /^\/(player_api\.php|get\.php|xmltv\.php|panel_api\.php)$/i;
+// Some panels live under a sub-folder (http://host/panel/player_api.php), so only the file name is checked.
+var ALLOWED_PATH = /\/(player_api|get|xmltv|panel_api)\.php$/i;
+// Errors raised by this service (not by the provider) start with this marker, so the app can tell them apart.
+var SVC_MARK = 'PTV-SVC ';
 var MAX_BYTES = 80 * 1024 * 1024;
 var TIMEOUT_MS = 30000;
 var MAX_REDIRECTS = 3;
+// Some panels only answer known player apps. Try a browser first, then common
+// IPTV player identities, and remember the one that worked.
+var USER_AGENTS = [
+  'Mozilla/5.0 (Web0S; Linux) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/87.0 Safari/537.36',
+  'IPTVSmartersPro',
+  'okhttp/4.12.0',
+  'VLC/3.0.20 LibVLC/3.0.20'
+];
+var uaIndex = 0;
+var RETRY_STATUS = { 400: 1, 401: 1, 403: 1, 405: 1, 406: 1, 429: 1, 444: 1, 451: 1, 456: 1, 502: 1, 503: 1, 512: 1, 520: 1, 521: 1, 884: 1 };
 
 var token = crypto.randomBytes(18).toString('hex');
 var port = 0;
@@ -40,20 +53,23 @@ function allowed(u, isRedirect) {
   return isRedirect || ALLOWED_PATH.test(u.pathname);
 }
 
-function fetchUpstream(target, hops, cb) {
+function fetchUpstream(target, hops, cb, ua) {
+  if (ua == null) ua = uaIndex;
   var u;
-  try { u = new urlLib.URL(target); } catch (e) { return cb({ status: 400, msg: 'Bad URL' }); }
+  // Legacy url.parse on purpose: the WHATWG URL class is missing in the Node.js of older TVs (webOS 4.x).
+  try { u = urlLib.parse(target); } catch (e) { u = null; }
+  if (!u || !u.hostname) return cb({ status: 400, msg: 'Bad URL' });
   if (!allowed(u, hops > 0)) return cb({ status: 403, msg: 'Not allowed' });
   var lib = u.protocol === 'https:' ? https : http;
   var req = lib.request({
     protocol: u.protocol,
     hostname: u.hostname,
     port: u.port || (u.protocol === 'https:' ? 443 : 80),
-    path: u.pathname + u.search,
+    path: u.path || '/',
     method: 'GET',
     agent: agents[u.protocol],
     headers: {
-      'User-Agent': 'Mozilla/5.0 (Web0S; Linux) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/87.0 Safari/537.36',
+      'User-Agent': USER_AGENTS[ua],
       'Accept': '*/*',
       'Accept-Encoding': 'gzip, deflate'
     }
@@ -63,13 +79,29 @@ function fetchUpstream(target, hops, cb) {
       res.resume();
       if (hops >= MAX_REDIRECTS) return cb({ status: 508, msg: 'Too many redirects' });
       var next;
-      try { next = new urlLib.URL(loc, target).toString(); } catch (e) { return cb({ status: 502, msg: 'Bad redirect' }); }
-      return fetchUpstream(next, hops + 1, cb);
+      try { next = urlLib.resolve(target, loc); } catch (e) { return cb({ status: 502, msg: 'Bad redirect' }); }
+      return fetchUpstream(next, hops + 1, cb, ua);
     }
+    if (RETRY_STATUS[res.statusCode] && ua + 1 < USER_AGENTS.length) {
+      res.resume();
+      return fetchUpstream(target, hops, cb, ua + 1);
+    }
+    if (res.statusCode < 400) uaIndex = ua;
     cb(null, res);
   });
+  var done = false;
   req.setTimeout(TIMEOUT_MS, function () { req.destroy(new Error('timeout')); });
-  req.on('error', function (err) { cb({ status: 502, msg: err && err.message === 'timeout' ? 'Upstream timeout' : 'Upstream error' }); });
+  req.on('error', function (err) {
+    if (done) return;
+    done = true;
+    var code = err && err.code ? String(err.code) : '';
+    // A reset connection is how some panels refuse an unknown player: try the next identity.
+    if ((code === 'ECONNRESET' || code === 'EPIPE') && ua + 1 < USER_AGENTS.length) return fetchUpstream(target, hops, cb, ua + 1);
+    var msg = err && err.message === 'timeout' ? 'Upstream timeout'
+      : code === 'ENOTFOUND' || code === 'EAI_AGAIN' ? 'DNS ' + code
+      : code ? 'Network ' + code : 'Upstream error';
+    cb({ status: 502, msg: msg });
+  });
   req.end();
 }
 
@@ -83,7 +115,7 @@ function handle(req, res) {
   fetchUpstream(String(u.query.url || ''), 0, function (err, up) {
     if (err) {
       res.writeHead(err.status, cors);
-      return res.end(err.msg);
+      return res.end(SVC_MARK + err.msg);
     }
     var enc = (up.headers['content-encoding'] || '').toLowerCase();
     var stream = up;

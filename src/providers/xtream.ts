@@ -17,7 +17,9 @@ export function normalizeServer(input: string): string {
   if (!/^https?:\/\//i.test(s)) s = 'http://' + s;
   try {
     const u = new URL(s);
-    return `${u.protocol}//${u.host}`;
+    // Keep a sub-folder (http://host/panel), drop a pasted API file name and the query.
+    const path = u.pathname.replace(/\/[^/]*\.php$/i, '').replace(/\/+$/, '');
+    return `${u.protocol}//${u.host}${path}`;
   } catch {
     return s.replace(/\/+$/, '');
   }
@@ -69,7 +71,7 @@ function toInfo(u: XUserInfo['user_info']): AccountInfo {
 export async function login(c: XtreamCreds): Promise<AccountInfo> {
   const data = await getJSON<XUserInfo>(api(c));
   if (!data || !data.user_info || Number(data.user_info.auth) !== 1) {
-    throw new Error('Kullanıcı adı veya şifre hatalı');
+    throw new Error('Kullanıcı adı veya şifre hatalı. Büyük/küçük harflere dikkat et. [kod: AUTH]');
   }
   const st = (data.user_info.status || '').toLowerCase();
   if (st && st !== 'active') throw new Error(`Hesap durumu: ${data.user_info.status}`);

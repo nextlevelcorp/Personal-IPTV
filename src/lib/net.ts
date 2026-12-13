@@ -22,11 +22,11 @@ function lunaCall<T>(method: string, params: Record<string, unknown>): Promise<T
   return new Promise((resolve, reject) => {
     const Bridge = window.PalmServiceBridge;
     if (!Bridge) {
-      reject(new Error('webOS servis köprüsü bulunamadı'));
+      reject(new Error('webOS servis köprüsü bulunamadı [kod: BRIDGE]'));
       return;
     }
     const bridge = new Bridge();
-    const timer = window.setTimeout(() => reject(new Error('TV servisi yanıt vermedi')), 15000);
+    const timer = window.setTimeout(() => reject(new Error('TV bağlantı servisi yanıt vermedi. Uygulamayı kapatıp yeniden aç. [kod: SVC-WAIT]')), 15000);
     bridge.onservicecallback = (msg: string) => {
       window.clearTimeout(timer);
       try {
@@ -43,7 +43,7 @@ let helper: Promise<{ port: number; token: string }> | null = null;
 function tvHelper() {
   if (!helper) {
     helper = lunaCall<LunaStart>('start', {}).then((r) => {
-      if (!r.returnValue || !r.port || !r.token) throw new Error(r.errorText || 'TV servisi başlatılamadı');
+      if (!r.returnValue || !r.port || !r.token) throw new Error('TV bağlantı servisi başlatılamadı [kod: SVC-START' + (r.errorText ? ': ' + r.errorText : '') + ']');
       return { port: r.port, token: r.token };
     });
     helper.catch(() => {
@@ -64,6 +64,30 @@ function withRelay(url: string): string {
   const relay = getSettings().relayUrl.trim();
   if (!relay) return url;
   return relay.replace(/\/+$/, '') + '/?url=' + encodeURIComponent(url);
+}
+
+const SVC_MARK = 'PTV-SVC ';
+
+/** Turns an HTTP failure into a Turkish sentence with a short code Utku can report back. */
+export function explainFailure(status: number, body = ''): string {
+  if (body.indexOf(SVC_MARK) === 0) {
+    const m = body.slice(SVC_MARK.length);
+    if (m === 'Upstream timeout') return 'Sunucu yanıt vermedi (zaman aşımı). Adresi ve portu kontrol et. [kod: T1]';
+    if (m.indexOf('DNS') === 0) return 'Sunucu adresi bulunamadı. Adreste yazım hatası olabilir. [kod: ' + m.replace(/\s+/g, '-') + ']';
+    if (m.indexOf('ECONNREFUSED') >= 0)
+      return 'Sunucu bağlantıyı kabul etmedi. Adreste port (ör. :8080) eksik ya da yanlış olabilir. [kod: REFUSED]';
+    if (m.indexOf('Network') === 0) return 'Sunucuya bağlanılamadı. [kod: ' + m.replace(/\s+/g, '-') + ']';
+    if (m === 'Bad URL') return 'Sunucu adresi okunamadı. http:// ile başlayan tam adresi yaz. [kod: URL]';
+    if (m === 'Not allowed') return 'Bu adres bir Xtream sunucusu gibi görünmüyor. [kod: PATH]';
+    return 'Bağlantı servisi hata verdi. [kod: ' + m.replace(/\s+/g, '-') + ']';
+  }
+  if (status === 401 || status === 403)
+    return `Sağlayıcı girişi reddetti (${status}). Kullanıcı adı ve şifreyi büyük/küçük harfe dikkat ederek kontrol et. Hesap başka bir cihaza kilitliyse sağlayıcının izin vermesi gerekir.`;
+  if (status === 400) return 'Sağlayıcı isteği kabul etmedi (400). Sunucu adresini kontrol et. [kod: 400]';
+  if (status === 404) return 'Sunucu adresinde Xtream girişi bulunamadı (404). Adresi ve portu kontrol et.';
+  if (status === 429) return 'Sağlayıcı çok fazla deneme nedeniyle geçici olarak engelledi (429). Birkaç dakika sonra dene.';
+  if (status >= 500) return `Sağlayıcının sunucusu hata verdi (${status}). Biraz sonra tekrar dene.`;
+  return `Sunucu hata verdi (${status})`;
 }
 
 export async function getText(url: string, timeoutMs = 25000): Promise<string> {
@@ -96,14 +120,24 @@ export async function getText(url: string, timeoutMs = 25000): Promise<string> {
       timeout,
     ]);
     if (GATEWAY && res.status === 401) throw new HttpError(401, 'Oturum kapandı. Erişim şifreni tekrar gir.');
-    if (!res.ok) throw new HttpError(res.status, `Sunucu hata verdi (${res.status})`);
+    if (!res.ok) {
+      let body = '';
+      if (isWebOS) {
+        try {
+          body = (await res.text()).slice(0, 200);
+        } catch {
+          /* ignore */
+        }
+      }
+      throw new HttpError(res.status, explainFailure(res.status, body));
+    }
     return await res.text();
   } catch (e) {
     if (e instanceof HttpError) throw e;
-    if ((e as Error).name === 'AbortError') throw new Error('Sunucu yanıt vermedi (zaman aşımı)');
+    if ((e as Error).name === 'AbortError') throw new Error('Sunucu yanıt vermedi (zaman aşımı) [kod: T2]');
     if (isWebOS) {
       helper = null;
-      throw new Error('Sunucuya ulaşılamadı. İnternet bağlantını ve sunucu adresini kontrol et.');
+      throw new Error('Sunucuya ulaşılamadı. İnternet bağlantını ve sunucu adresini kontrol et. [kod: LOCAL]');
     }
     throw new Error(
       'Sunucuya ulaşılamadı. Tarayıcıda bu genelde sağlayıcının tarayıcı erişimine izin vermemesinden ya da http/https uyumsuzluğundan olur. TV uygulamasında bu sorun yaşanmaz.',
@@ -118,7 +152,7 @@ export async function getJSON<T>(url: string): Promise<T> {
   try {
     return JSON.parse(text) as T;
   } catch {
-    throw new Error('Sunucudan beklenmeyen yanıt geldi');
+    throw new Error('Sunucudan beklenmeyen yanıt geldi. Adres bir Xtream sunucusu olmayabilir. [kod: JSON]');
   }
 }
 
