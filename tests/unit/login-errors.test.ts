@@ -40,3 +40,12 @@ describe('short links', () => {
     expect(explainFailure(502, 'PTV-SVC Network HPE_CB_headers_complete')).toContain('kısa link');
   });
 });
+
+describe('describeReply', () => {
+  it('summarises a non-JSON reply without addresses or credentials', async () => {
+    const { describeReply } = await import('../../src/lib/net');
+    expect(describeReply('')).toBe('Yanıt: boş');
+    expect(describeReply('<html><head><title>Access denied</title></head></html>')).toBe('Yanıt: "Access denied"');
+    expect(describeReply('error http://x.y/get.php?username=a&password=b')).not.toMatch(/x\.y|=a|=b/);
+  });
+});
