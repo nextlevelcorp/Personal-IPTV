@@ -7,7 +7,7 @@
   "title": "Personal TV",
   "icon": "icon.png",
   "largeIcon": "largeIcon.png",
-  "bgColor": "#1c1c1e",
+  "bgColor": "#f5f5f7",
   "resolution": "1920x1080",
   "disableBackHistoryAPI": true,
   "handlesRelaunch": false,

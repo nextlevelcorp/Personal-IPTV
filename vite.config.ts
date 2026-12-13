@@ -29,6 +29,9 @@ function classicScript(): Plugin {
     apply: 'build',
     transformIndexHtml(html) {
       return html
+        // webOS loads the app from file://. Older Chromium builds may not count file:// as 'self';
+        // naming the scheme keeps the browser from blocking our own script and CSS.
+        .replace(/(default-src|script-src|style-src) 'self'/g, "$1 'self' file:")
         .replace(/<script type="module" crossorigin src="([^"]+)"><\/script>/g, '<script defer src="$1"></script>')
         .replace(/<link rel="modulepreload"[^>]*>/g, '')
         .replace(/ crossorigin(?=[ >])/g, '');
