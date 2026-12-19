@@ -158,7 +158,18 @@ async function directText(url: string, timeoutMs: number): Promise<string | null
   }
 }
 
-export async function getText(url: string, timeoutMs = 25000): Promise<string> {
+/** On the TV, provider requests go one at a time: the panel answers parallel requests from
+ *  one account with an empty body (seen with a 1-connection account). */
+let tvQueue: Promise<unknown> = Promise.resolve();
+
+export function getText(url: string, timeoutMs = 25000): Promise<string> {
+  if (!(isWebOS && window.PalmServiceBridge)) return getTextNow(url, timeoutMs);
+  const run = tvQueue.then(() => getTextNow(url, timeoutMs));
+  tvQueue = run.catch(() => undefined);
+  return run;
+}
+
+async function getTextNow(url: string, timeoutMs: number): Promise<string> {
   const tv = isWebOS && !!window.PalmServiceBridge;
   if (tv && preferDirect) {
     const d = await directText(url, timeoutMs);
