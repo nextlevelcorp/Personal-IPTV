@@ -135,12 +135,26 @@ interface XLiveStream {
   tv_archive_duration?: number | string;
 }
 
+const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** Names the step in an error, so a photo of it says which request failed. */
+async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    (e as Error).message += ' · adım: ' + name;
+    throw e;
+  }
+}
+
 export async function loadLive(c: XtreamCreds): Promise<LiveLibrary> {
-  const [info, cats, streams] = await Promise.all([
-    login(c),
-    getJSON<XCategory[]>(api(c, { action: 'get_live_categories' })),
-    getJSON<XLiveStream[]>(api(c, { action: 'get_live_streams' })),
-  ]);
+  // One request at a time: this kind of panel answers parallel requests from one account
+  // (max 1 connection) with an empty body, and bans an address that sends bursts.
+  const info = await step('giriş', () => login(c));
+  await pause(400);
+  const cats = await step('kategoriler', () => getJSON<XCategory[]>(api(c, { action: 'get_live_categories' })));
+  await pause(400);
+  const streams = await step('kanallar', () => getJSON<XLiveStream[]>(api(c, { action: 'get_live_streams' })));
   const categories: Category[] = (Array.isArray(cats) ? cats : []).map((x) => ({
     id: String(x.category_id),
     name: x.category_name,
@@ -236,10 +250,9 @@ const yearOf = (...vals: (string | undefined)[]) => {
 };
 
 export async function loadMovies(c: XtreamCreds): Promise<Catalog<VodItem>> {
-  const [cats, list] = await Promise.all([
-    getJSON<XCategory[]>(api(c, { action: 'get_vod_categories' })),
-    getJSON<XVod[]>(api(c, { action: 'get_vod_streams' })),
-  ]);
+  const cats = await getJSON<XCategory[]>(api(c, { action: 'get_vod_categories' }));
+  await pause(400);
+  const list = await getJSON<XVod[]>(api(c, { action: 'get_vod_streams' }));
   return {
     categories: (Array.isArray(cats) ? cats : []).map((x) => ({ id: String(x.category_id), name: x.category_name })),
     items: (Array.isArray(list) ? list : []).map((v) => ({
@@ -257,10 +270,9 @@ export async function loadMovies(c: XtreamCreds): Promise<Catalog<VodItem>> {
 }
 
 export async function loadSeries(c: XtreamCreds): Promise<Catalog<SeriesItem>> {
-  const [cats, list] = await Promise.all([
-    getJSON<XCategory[]>(api(c, { action: 'get_series_categories' })),
-    getJSON<XSeries[]>(api(c, { action: 'get_series' })),
-  ]);
+  const cats = await getJSON<XCategory[]>(api(c, { action: 'get_series_categories' }));
+  await pause(400);
+  const list = await getJSON<XSeries[]>(api(c, { action: 'get_series' }));
   return {
     categories: (Array.isArray(cats) ? cats : []).map((x) => ({ id: String(x.category_id), name: x.category_name })),
     items: (Array.isArray(list) ? list : []).map((s) => ({
