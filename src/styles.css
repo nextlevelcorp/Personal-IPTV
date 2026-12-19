@@ -81,6 +81,7 @@ html:not(.is-tv) :focus-visible { outline: 3px solid var(--accent); outline-offs
 .link { text-align: center; color: var(--accent); padding: 0.6rem; border-radius: var(--radius-m); }
 .note { background: #fff4d6; color: #7a5200; border-radius: var(--radius-m); padding: 0.75rem 0.9rem; font-size: 0.85rem; }
 .error { background: #ffe9eb; color: #b0000f; border-radius: var(--radius-m); padding: 0.75rem 0.9rem; font-size: 0.9rem; }
+.diag { background: #f2f3f7; color: #1d1d1f; border-radius: var(--radius-m); padding: 0.75rem 0.9rem; font-size: 0.72rem; line-height: 1.35; white-space: pre-wrap; word-break: break-all; text-align: left; max-height: 22rem; overflow: auto; margin: 0; }
 
 /* ---------- Home ---------- */
 .home { height: 100%; display: flex; }

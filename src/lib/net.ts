@@ -328,3 +328,41 @@ export function imageUrl(url: string | undefined): string | undefined {
   if (!url || !GATEWAY || !/^http:\/\//i.test(url)) return url;
   return GATEWAY_BASE + '/img?u=' + encodeURIComponent(url);
 }
+
+/** TV only: one request through the service and one straight from the web engine, with a full,
+ *  credential-free account of each answer. For a photo when login fails in a way we cannot see. */
+export async function diagnose(url: string, secrets: string[]): Promise<string> {
+  const hide = (t: string) => {
+    let out = t;
+    for (const s of secrets) if (s) out = out.split(s).join('•••').split(encodeURIComponent(s)).join('•••');
+    return out.replace(/[\u0000-\u0008\u000b-\u001f]/g, '·');
+  };
+  const lines: string[] = ['Sürüm ' + __APP_VERSION__ + ' · ' + maskHost(url)];
+  // 1) Through the TV service (Node.js), one request, phone-browser identity.
+  try {
+    const h = await tvHelper();
+    const res = await fetch(`http://127.0.0.1:${h.port}/diag?t=${h.token}&url=${encodeURIComponent(url)}`, { credentials: 'omit', cache: 'no-store' });
+    const r = (await res.json()) as Record<string, unknown>;
+    lines.push('— Servis —');
+    if (r.error) lines.push('hata: ' + String(r.error));
+    else {
+      lines.push(`durum: ${r.status} · HTTP/${r.httpVersion} · ${r.rawBytes} bayt · ${r.ms} ms · ${String(r.ra).indexOf(':') >= 0 ? 'IPv6' : 'IPv4'}`);
+      const hd = (r.headers || {}) as Record<string, string>;
+      for (const k of Object.keys(hd)) if (k !== 'set-cookie') lines.push(`  ${k}: ${String(hd[k]).slice(0, 80)}`);
+      lines.push('gövde: ' + (String(r.body || '').trim() ? JSON.stringify(String(r.body).slice(0, 300)) : '(boş)'));
+    }
+  } catch (e) {
+    lines.push('— Servis — ulaşılamadı: ' + (e as Error).message);
+  }
+  // 2) Straight from the web engine, one request.
+  lines.push('— Doğrudan —');
+  try {
+    const res = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
+    const text = await res.text();
+    lines.push(`durum: ${res.status} · ${text.length} karakter · tür: ${res.headers.get('content-type') || '-'}`);
+    lines.push('gövde: ' + (text.trim() ? JSON.stringify(text.slice(0, 300)) : '(boş)'));
+  } catch (e) {
+    lines.push('engellendi: ' + (e as Error).message);
+  }
+  return hide(lines.join('\n'));
+}
