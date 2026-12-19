@@ -376,6 +376,63 @@ function resolveBase(target, hops, cb, startHost) {
   req.end();
 }
 
+// Diagnosis: exactly ONE request (no retries, no redirects followed) with the phone-browser
+// identity, and a full account of what came back. The app masks the credentials before
+// showing it.
+function diagOnce(target, cb) {
+  var u;
+  try { u = urlLib.parse(target); } catch (e) { u = null; }
+  if (!u || !u.hostname || !allowed(u, false)) return cb({ error: 'Bad URL' });
+  var lib = u.protocol === 'https:' ? https : http;
+  var sent = browserLike(USER_AGENTS[0], {
+    'Host': u.host,
+    'User-Agent': USER_AGENTS[0],
+    'Accept': '*/*',
+    'Accept-Encoding': 'gzip, deflate',
+    'Connection': 'close'
+  });
+  var started = Date.now();
+  var finished = false;
+  function finish(r) { if (!finished) { finished = true; r.ms = Date.now() - started; r.sent = sent; cb(r); } }
+  var req;
+  try {
+    req = lib.request({
+      hostname: u.hostname,
+      port: u.port || (u.protocol === 'https:' ? 443 : 80),
+      path: u.path || '/',
+      method: 'GET',
+      agent: false,
+      headers: sent
+    }, function (res) {
+      var ra = res.socket && res.socket.remoteAddress ? String(res.socket.remoteAddress) : '';
+      var chunks = [];
+      var size = 0;
+      res.on('data', function (c) { if (size < 4096) chunks.push(c); size += c.length; });
+      res.on('end', function () {
+        var raw = Buffer.concat(chunks);
+        var enc = String(res.headers['content-encoding'] || '').toLowerCase();
+        function done(text) {
+          finish({
+            status: res.statusCode,
+            httpVersion: res.httpVersion,
+            headers: res.headers,
+            rawBytes: size,
+            ra: ra,
+            body: text.slice(0, 400)
+          });
+        }
+        if (enc === 'gzip' && raw.length) return zlib.gunzip(raw, function (e, out) { done(e ? '[gzip error]' : out.toString('utf8')); });
+        if (enc === 'deflate' && raw.length) return zlib.inflate(raw, function (e, out) { done(e ? '[deflate error]' : out.toString('utf8')); });
+        done(raw.toString('utf8'));
+      });
+      res.on('error', function () { finish({ error: 'read error' }); });
+    });
+  } catch (e) { return cb({ error: 'Bad address' }); }
+  req.setTimeout(TIMEOUT_MS, function () { req.abort(); finish({ error: 'timeout' }); });
+  req.on('error', function (err) { finish({ error: err && err.code ? String(err.code) : 'error' }); });
+  req.end();
+}
+
 function handle(req, res) {
   var u = urlLib.parse(req.url, true);
   var cors = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
@@ -383,6 +440,12 @@ function handle(req, res) {
     return resolveBase(String(u.query.url || ''), 0, function (err, finalUrl) {
       res.writeHead(err ? 502 : 200, extend({}, cors, { 'Content-Type': 'application/json' }));
       res.end(JSON.stringify(err ? { error: err } : { url: finalUrl }));
+    });
+  }
+  if (u.pathname === '/diag' && u.query.t === token && req.method === 'GET') {
+    return diagOnce(String(u.query.url || ''), function (report) {
+      res.writeHead(200, extend({}, cors, { 'Content-Type': 'application/json' }));
+      res.end(JSON.stringify(report));
     });
   }
   if (u.pathname !== '/fetch' || u.query.t !== token || req.method !== 'GET') {

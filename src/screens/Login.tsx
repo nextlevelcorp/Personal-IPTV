@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Account } from '../lib/storage';
 import { normalizeServer } from '../providers/xtream';
 import { focusFirst } from '../lib/spatialNav';
+import { diagnose } from '../lib/net';
 import { isHttpsPage, isWebOS } from '../lib/platform';
 import { canRememberCredentials, clearLoginDraft, getSettings, loadLoginDraft, saveLoginDraft } from '../lib/storage';
 import { DEMO_ONLY, GATEWAY } from '../lib/build';
@@ -23,6 +24,22 @@ export function Login({ error, onSubmit }: { error?: string; onSubmit: (a: Accou
   const [m3u, setM3u] = useState(start.m3u);
   const [remember, setRemember] = useState(start.remember);
   const [showPass, setShowPass] = useState(false);
+  const [diag, setDiag] = useState('');
+  const [diagBusy, setDiagBusy] = useState(false);
+  const runDiag = async () => {
+    if (diagBusy || !server.trim() || !username.trim() || !password.trim()) return;
+    setDiagBusy(true);
+    setDiag('Tanılama yapılıyor…');
+    const base = normalizeServer(server);
+    const q = 'username=' + encodeURIComponent(username.trim()) + '&password=' + encodeURIComponent(password.trim());
+    try {
+      setDiag(await diagnose(base + '/player_api.php?' + q, [username.trim(), password.trim()]));
+    } catch (e) {
+      setDiag('Tanılama yapılamadı: ' + (e as Error).message);
+    } finally {
+      setDiagBusy(false);
+    }
+  };
   const rememberable = canRememberCredentials();
   const root = useRef<HTMLFormElement>(null);
 
@@ -139,6 +156,12 @@ export function Login({ error, onSubmit }: { error?: string; onSubmit: (a: Accou
           </label>
         )}
         {error && <p className="error" role="alert">{error}</p>}
+        {error && isWebOS && mode === 'xtream' && (
+          <button className="link" type="button" data-nav onClick={runDiag} disabled={diagBusy}>
+            Tanılama (sunucuya 2 istek gönderir)
+          </button>
+        )}
+        {diag && <pre className="diag">{diag}</pre>}
 
         <button className="primary" type="submit" data-nav>Giriş yap</button>
         <button className="link" type="button" data-nav onClick={() => onSubmit({ kind: 'demo' }, true)}>
