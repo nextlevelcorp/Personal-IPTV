@@ -23,7 +23,6 @@ var crypto = require('crypto');
 var urlLib = require('url');
 var dns = require('dns');
 var net = require('net');
-var stream = require('stream');
 var fs = require('fs');
 var pathLib = require('path');
 
@@ -220,7 +219,9 @@ function fetchUpstream(target, hops, cb, ua, first) {
     port: u.port || (u.protocol === 'https:' ? 443 : 80),
     path: u.path || '/',
     method: 'GET',
-    agent: useRoots ? false : agents[u.protocol],
+    // API replies get their own connection, closed after the reply, like the diagnostic
+    // request that the panel answers (a reused keep-alive connection got empty replies).
+    agent: useRoots || checkEmpty ? false : agents[u.protocol],
     ca: useRoots ? DOH_CA : undefined,
     headers: browserLike(USER_AGENTS[ua], {
       'Host': u.host,
@@ -228,7 +229,8 @@ function fetchUpstream(target, hops, cb, ua, first) {
       'Accept': '*/*',
       // Uncompressed for the login call, so an empty answer can be recognised.
       // Browsers always ask for compressed replies; a panel may expect that from a browser.
-      'Accept-Encoding': plainLogin && USER_AGENTS[ua].indexOf('Mozilla/') !== 0 ? 'identity' : 'gzip, deflate'
+      'Accept-Encoding': plainLogin && USER_AGENTS[ua].indexOf('Mozilla/') !== 0 ? 'identity' : 'gzip, deflate',
+      'Connection': checkEmpty ? 'close' : 'keep-alive'
     })
   }, function (res) {
     // Anything thrown here would surface as a cryptic parser error (HPE_CB_headers_complete).
@@ -264,49 +266,65 @@ function fetchUpstream(target, hops, cb, ua, first) {
     done = true;
     cb(null, res);
   }
-  // Some panels answer 200 with an empty body to clients they do not know. Wait for the
-  // first bytes of an API reply; if none come, ask again as the next player identity.
+  // Some panels answer 200 with an empty body to clients they do not know. Read the whole
+  // API reply and decode it first: a gzip-compressed empty body is ~20 bytes, which looked
+  // like a real answer to the old first-bytes check and reached the app as "".
   function checkNotEmpty(res) {
-    var settled = false;
-    var held = [];
-    function onData(chunk) {
-      if (settled) return;
-      held.push(chunk);
-      // Wait past whitespace-only bytes ("\r\n"): that is still an empty answer.
-      if (/^\s*$/.test(chunk.toString('binary'))) return;
-      settled = true;
-      res.removeListener('data', onData);
-      res.pause();
-      var pt = new stream.PassThrough();
-      pt.statusCode = res.statusCode;
-      pt.headers = res.headers;
-      pt.destroy = function () { res.destroy(); };
-      for (var i = 0; i < held.length; i++) pt.write(held[i]);
-      res.pipe(pt);
-      res.resume();
-      uaIndex = ua;
-      done = true;
-      cb(null, pt);
-    }
-    res.on('data', onData);
-    res.once('end', function () {
-      if (settled) return;
-      settled = true;
-      done = true;
-      if (canRetry) return setTimeout(function () { fetchUpstream(target, hops, cb, nextUa, first); }, RETRY_GAP_MS);
-      var ra = res.socket && res.socket.remoteAddress ? String(res.socket.remoteAddress) : '';
-      // Reached over IPv6: the panel may only serve its IPv4 address properly. Try that once.
-      if (!ip && ra.indexOf(':') >= 0 && ra.indexOf('::ffff:') !== 0 && !net.isIP(u.hostname) && !tried4[u.hostname]) {
-        tried4[u.hostname] = true;
-        return dns.lookup(u.hostname, 4, function (err, addr) {
-          if (err || !addr) return cb({ status: 502, msg: 'Empty reply sys ' + emptyInfo(res, ra) });
-          dnsCache[u.hostname] = addr;
-          dnsVia[u.hostname] = 'v4';
-          fetchUpstream(target, hops, cb, first, first);
-        });
-      }
-      cb({ status: 502, msg: 'Empty reply ' + (ip ? ip + '/' + dnsVia[u.hostname] : 'sys') + ' ' + emptyInfo(res, ra) });
+    var chunks = [];
+    var size = 0;
+    var over = false;
+    res.on('data', function (c) {
+      if (over) return;
+      size += c.length;
+      if (size > MAX_BYTES) { over = true; chunks = []; res.destroy(); return; }
+      chunks.push(c);
     });
+    res.on('error', function () {
+      if (done) return;
+      done = true;
+      cb({ status: 502, msg: 'Network read error' });
+    });
+    res.once('end', function () {
+      if (done) return;
+      if (over) { done = true; return cb({ status: 502, msg: 'Reply too large' }); }
+      var raw = Buffer.concat(chunks, size);
+      var enc = String(res.headers['content-encoding'] || '').toLowerCase();
+      function decoded(err, body) {
+        if (done) return;
+        // A reply that says gzip but is not: use the bytes as they came.
+        if (err || !body) body = raw;
+        if (/\S/.test(body.toString('binary'))) {
+          uaIndex = ua;
+          done = true;
+          var h = extend({}, res.headers);
+          delete h['content-encoding'];
+          delete h['content-length'];
+          delete h['transfer-encoding'];
+          return cb(null, { statusCode: res.statusCode, headers: h, body: body, destroy: function () {} });
+        }
+        onEmpty(res, raw.length);
+      }
+      if (enc === 'gzip' && raw.length) return zlib.gunzip(raw, decoded);
+      if (enc === 'deflate' && raw.length) return zlib.inflate(raw, decoded);
+      decoded(null, raw);
+    });
+  }
+  function onEmpty(res, rawLen) {
+    done = true;
+    if (canRetry) return setTimeout(function () { fetchUpstream(target, hops, cb, nextUa, first); }, RETRY_GAP_MS);
+    var ra = res.socket && res.socket.remoteAddress ? String(res.socket.remoteAddress) : '';
+    var info = emptyInfo(res, ra) + ' raw=' + rawLen + (res.headers['content-encoding'] ? ' ' + String(res.headers['content-encoding']).slice(0, 8) : '');
+    // Reached over IPv6: the panel may only serve its IPv4 address properly. Try that once.
+    if (!ip && ra.indexOf(':') >= 0 && ra.indexOf('::ffff:') !== 0 && !net.isIP(u.hostname) && !tried4[u.hostname]) {
+      tried4[u.hostname] = true;
+      return dns.lookup(u.hostname, 4, function (err, addr) {
+        if (err || !addr) return cb({ status: 502, msg: 'Empty reply sys ' + info });
+        dnsCache[u.hostname] = addr;
+        dnsVia[u.hostname] = 'v4';
+        fetchUpstream(target, hops, cb, first, first);
+      });
+    }
+    cb({ status: 502, msg: 'Empty reply ' + (ip ? ip + '/' + dnsVia[u.hostname] : 'sys') + ' ' + info });
   }
   var done = false;
   req.setTimeout(TIMEOUT_MS, function () { req.destroy(new Error('timeout')); });
@@ -457,7 +475,7 @@ function handle(req, res) {
       res.writeHead(err.status, cors);
       return res.end(SVC_MARK + err.msg);
     }
-    var enc = (up.headers['content-encoding'] || '').toLowerCase();
+    var enc = up.body ? '' : (up.headers['content-encoding'] || '').toLowerCase();
     var stream = up;
     if (enc === 'gzip') stream = up.pipe(zlib.createGunzip());
     else if (enc === 'deflate') stream = up.pipe(zlib.createInflate());
@@ -470,6 +488,11 @@ function handle(req, res) {
     // URLs on the same host can use that address too.
     var asked = urlLib.parse(String(u.query.url || ''));
     if (asked && asked.hostname && dnsCache[asked.hostname]) headers['X-PTV-Ip'] = asked.hostname + '=' + dnsCache[asked.hostname];
+    if (up.body) {
+      headers['Content-Length'] = String(up.body.length);
+      res.writeHead(up.statusCode, headers);
+      return res.end(up.body);
+    }
     try {
       res.writeHead(up.statusCode, headers);
     } catch (e) {

@@ -171,6 +171,7 @@ export function getText(url: string, timeoutMs = 25000): Promise<string> {
 
 async function getTextNow(url: string, timeoutMs: number): Promise<string> {
   const tv = isWebOS && !!window.PalmServiceBridge;
+  directNote = ''; // a note from an earlier request would mislead this one's error
   if (tv && preferDirect) {
     const d = await directText(url, timeoutMs);
     if (d !== null) return d;
