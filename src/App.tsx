@@ -16,7 +16,7 @@ import type { Progress } from './lib/progress';
 import { canRememberCredentials, clearAccount, loadAccount, saveAccount, saveLastChannel, type Account } from './lib/storage';
 import { DEMO_ONLY, GATEWAY } from './lib/build';
 import { checkVideo, gatewayLogout, isGatewayAccount, VIDEO_CHECK_TEXT, type VideoCheck } from './lib/gateway';
-import { credsFromM3uUrl, isShortLink, loadLive, loadM3U, resolveServer, serverVariants } from './providers/xtream';
+import { credsFromM3uUrl, isShortLink, loadLive, loadM3U, queryString, resolveServer, serverVariants } from './providers/xtream';
 import { resolveRedirects } from './lib/net';
 import { playableUrl, vodSourceFor } from './lib/source';
 import { focusFirst } from './lib/spatialNav';
@@ -45,8 +45,8 @@ export async function loadLibrary(a: Account): Promise<LiveLibrary> {
 
 /** Providers sometimes give a tinyurl/bit.ly link as the address: swap it for where it points. */
 function m3uUrlFor(a: { server: string; username: string; password: string }) {
-  const q = new URLSearchParams({ username: a.username, password: a.password, type: 'm3u_plus', output: 'ts' });
-  return `${a.server}/get.php?${q.toString()}`;
+  const q = queryString({ username: a.username, password: a.password, type: 'm3u_plus', output: 'ts' });
+  return `${a.server}/get.php?${q}`;
 }
 
 async function resolveShortLinks(a: Account): Promise<Account> {
