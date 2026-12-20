@@ -587,3 +587,4 @@ html:not(.is-tv) :focus-visible { outline: 3px solid var(--accent); outline-offs
 .is-tv .channel, .is-tv .category, .is-tv .episode, .is-tv .channel-tile, .is-tv .nav-tab, .is-tv .pill, .is-tv .icon-btn {
   transition: transform 0.15s ease-out, background 0.1s; }
 .is-tv [data-nav]:focus, .is-tv .channel-tile:focus { box-shadow: none; }
+[role="button"] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
