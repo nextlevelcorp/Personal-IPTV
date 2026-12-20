@@ -91,7 +91,7 @@ html:not(.is-tv) :focus-visible { outline: 3px solid var(--accent); outline-offs
 .rail > .muted { margin-top: 0.4rem; }
 .icon-btn { width: 2.6rem; height: 2.6rem; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--muted); transition: transform 0.2s var(--ease), background 0.2s, color 0.2s; }
 .icon-btn svg { width: 1.2rem; height: 1.2rem; }
-.icon-btn.glass { background: rgba(30, 30, 32, 0.6); color: var(--text); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+.icon-btn.glass { background: rgba(30, 30, 32, 0.6); color: #fff; -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
 .categories { margin-top: 1.4rem; overflow-y: auto; flex: 1; padding: 0.3rem 0.6rem 2rem 0; }
 .category { display: flex; align-items: center; width: 100%; padding: 0.7rem 0.9rem; border-radius: var(--radius-m); color: var(--muted); transition: transform 0.2s var(--ease), background 0.15s, color 0.15s; }
 .category + .category { margin-top: 2px; }
@@ -202,7 +202,7 @@ html:not(.is-tv) :focus-visible { outline: 3px solid var(--accent); outline-offs
 /* ---------- Poster grid ---------- */
 .poster-grid { flex: 1; overflow-y: auto; padding: 0.6rem 2.6rem 3rem 2.2rem; display: grid;
   grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); grid-column-gap: 1.6rem; grid-row-gap: 1.8rem; align-content: start; }
-.is-tv .poster-grid { grid-template-columns: repeat(6, 1fr); }
+.is-tv .poster-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .poster-card { display: flex; flex-direction: column; border-radius: 0; min-width: 0; }
 .poster { position: relative; display: block; width: 100%; padding-top: 150%; border-radius: 14px; overflow: hidden; background: var(--elevated);
   box-shadow: 0 2px 8px rgba(0,0,0,0.08); transition: transform 0.25s var(--ease), box-shadow 0.25s var(--ease); }
@@ -292,7 +292,7 @@ html:not(.is-tv) :focus-visible { outline: 3px solid var(--accent); outline-offs
 @media (hover: hover) { .menu-item:hover { background: var(--elevated); } }
 
 @media (max-width: 760px) {
-  .poster-grid { overflow: visible; grid-template-columns: repeat(3, 1fr); grid-column-gap: 0.8rem; grid-row-gap: 1.1rem; padding: 0.3rem 1rem 2rem; }
+  .poster-grid { overflow: visible; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-column-gap: 0.8rem; grid-row-gap: 1.1rem; padding: 0.3rem 1rem 2rem; }
   .poster-title { font-size: 0.82rem; }
   .detail-inner { flex-direction: column; padding: calc(4.5rem + env(safe-area-inset-top)) 1.2rem 2rem; }
   .detail-poster { width: 9rem; margin: 0 0 1.2rem; }
@@ -404,7 +404,7 @@ html:not(.is-tv) :focus-visible { outline: 3px solid var(--accent); outline-offs
 /* ---------- Chromium 53 (webOS 4.x) fallbacks: no CSS grid ---------- */
 @supports not (display: grid) {
   .poster-grid { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: flex-start; }
-  .poster-grid > * { width: calc((100% - 5 * 1.6rem) / 6); margin: 0 1.6rem 1.8rem 0; }
+  .poster-grid > * { flex: none; width: calc((100% - 5 * 1.6rem) / 6); margin: 0 1.6rem 1.8rem 0; }
   .poster-grid > *:nth-child(6n) { margin-right: 0; }
   .facts { display: block; overflow: hidden; }
   .facts dt { float: left; clear: left; width: 10rem; margin-bottom: 0.45rem; }
@@ -577,3 +577,13 @@ html:not(.is-tv) :focus-visible { outline: 3px solid var(--accent); outline-offs
 @media (max-width: 760px) { .gateway-note { margin-top: calc(1rem + env(safe-area-inset-top)); } .gateway-note + .home-screen { padding-top: 1rem; } }
 .app-main .gateway-note + .home-screen { height: calc(100% - 5.5rem); }
 .settings-value.wrap { white-space: normal; }
+
+/* ---------- TV performance (2019 webOS GPU) ----------
+   Blur behind panels and large blurred shadows that animate on every focus move are the
+   main cause of stutter there: drop them on the TV and keep only short transform moves. */
+.is-tv * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.is-tv .poster { box-shadow: none; transition: transform 0.15s ease-out; }
+.is-tv .poster-card:focus .poster, .is-tv .shelf-card:focus .poster { box-shadow: 0 0 0 4px var(--accent); }
+.is-tv .channel, .is-tv .category, .is-tv .episode, .is-tv .channel-tile, .is-tv .nav-tab, .is-tv .pill, .is-tv .icon-btn {
+  transition: transform 0.15s ease-out, background 0.1s; }
+.is-tv [data-nav]:focus, .is-tv .channel-tile:focus { box-shadow: none; }

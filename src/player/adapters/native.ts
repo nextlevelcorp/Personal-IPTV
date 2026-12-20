@@ -62,7 +62,8 @@ export class NativeAdapter implements PlaybackAdapter {
   }
 
   private texts() {
-    return Array.from(this.video.textTracks || []).filter((t) => t.kind === 'subtitles' || t.kind === 'captions');
+    // Some TVs report embedded tracks with an empty kind; only metadata/chapters are not text to show.
+    return Array.from(this.video.textTracks || []).filter((t) => t.kind !== 'metadata' && t.kind !== 'chapters' && t.kind !== 'descriptions');
   }
   private audios(): AudioTrackLike[] {
     const a = (this.video as VideoWithAudio).audioTracks;

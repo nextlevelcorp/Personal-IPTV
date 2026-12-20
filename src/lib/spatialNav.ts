@@ -14,12 +14,23 @@ function activeScope(): ParentNode {
   return scopes.length ? scopes[scopes.length - 1] : document;
 }
 
-function candidates(scope: ParentNode): HTMLElement[] {
-  return Array.from(scope.querySelectorAll<HTMLElement>('[data-nav]')).filter((el) => {
-    if ((el as HTMLButtonElement).disabled) return false;
+interface Cand { el: HTMLElement; r: ClientRect }
+
+// Each element's box is measured once per key press (layout reads are slow on the TV).
+function measured(scope: ParentNode): Cand[] {
+  const out: Cand[] = [];
+  const all = scope.querySelectorAll<HTMLElement>('[data-nav]');
+  for (let i = 0; i < all.length; i++) {
+    const el = all[i];
+    if ((el as HTMLButtonElement).disabled) continue;
     const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0;
-  });
+    if (r.width > 0 && r.height > 0) out.push({ el, r });
+  }
+  return out;
+}
+
+function candidates(scope: ParentNode): HTMLElement[] {
+  return measured(scope).map((c) => c.el);
 }
 
 export function focusFirst(scope?: ParentNode | null) {
@@ -31,19 +42,19 @@ export function focusFirst(scope?: ParentNode | null) {
 function move(dir: Dir): boolean {
   const scope = activeScope();
   const current = document.activeElement as HTMLElement | null;
-  const list = candidates(scope);
-  if (!current || !list.includes(current)) {
+  const list = measured(scope);
+  const mine = current ? list.find((c) => c.el === current) : undefined;
+  if (!current || !mine) {
     focusFirst(scope);
     return true;
   }
-  const r = current.getBoundingClientRect();
+  const r = mine.r;
   const cx = r.left + r.width / 2;
   const cy = r.top + r.height / 2;
   let best: HTMLElement | null = null;
   let bestScore = Infinity;
-  for (const el of list) {
+  for (const { el, r: o } of list) {
     if (el === current) continue;
-    const o = el.getBoundingClientRect();
     const ox = o.left + o.width / 2;
     const oy = o.top + o.height / 2;
     let main: number;
