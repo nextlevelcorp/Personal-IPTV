@@ -1,6 +1,31 @@
-import type { AdapterLoadOptions } from '../core/types';
+import type { AdapterLoadOptions, TrackOption } from '../core/types';
+import { TRACKS_EVENT } from '../core/types';
 import { NativeAdapter } from './native';
+import { trackLabel } from './labels';
 import { viaKnownIp } from '../../lib/net';
+
+
+interface LunaSubtitle { language?: string; title?: string; name?: string }
+type Bridge = InstanceType<NonNullable<Window['PalmServiceBridge']>>;
+
+// Subtitles inside MKV/MP4 files are not exposed in video.textTracks on webOS. The TV's
+// media server (luna://com.webos.media) knows them: read the list from its "subscribe"
+// sourceInfo, show one with setSubtitleEnable + selectTrack (the TV draws it itself).
+function media(method: string, params: Record<string, unknown>, onReply?: (r: Record<string, unknown>) => void): Bridge | null {
+  const B = window.PalmServiceBridge;
+  if (!B) return null;
+  const b = new B();
+  b.onservicecallback = (msg: string) => {
+    if (!onReply) return;
+    try {
+      onReply(JSON.parse(msg) as Record<string, unknown>);
+    } catch {
+      /* ignore */
+    }
+  };
+  b.call('luna://com.webos.media/' + method, JSON.stringify(params));
+  return b;
+}
 
 // LG webOS: the TV's native pipeline plays HLS and most containers (TS, MKV, MP4).
 // For HLS we pass `mediaOption` so the TV starts at the resume point itself and
@@ -16,10 +41,76 @@ export class WebOSAdapter extends NativeAdapter {
   }
 
   private isHls = false;
+  private mediaId = '';
+  private subs: LunaSubtitle[] = [];
+  private subSel = -1;
+  private poll = 0;
+  private sub: Bridge | null = null;
 
   async load(url: string, opts: AdapterLoadOptions, onFatal: Parameters<NativeAdapter['load']>[2]) {
     this.isHls = /\.m3u8(\?|$)/i.test(url);
-    return super.load(viaKnownIp(url), opts, onFatal);
+    await super.load(viaKnownIp(url), opts, onFatal);
+    this.watchMedia();
+  }
+
+  /** Wait for the pipeline's media id, then ask the media server once for the track list. */
+  private watchMedia() {
+    let tries = 0;
+    this.poll = window.setInterval(() => {
+      const id = (this.video as HTMLVideoElement & { mediaId?: string }).mediaId;
+      if (!id && ++tries < 60) return;
+      window.clearInterval(this.poll);
+      this.poll = 0;
+      if (!id) return;
+      this.mediaId = id;
+      // Subtitles start off, as everywhere else in the app.
+      media('setSubtitleEnable', { mediaId: id, enable: false });
+      this.sub = media('subscribe', { mediaId: id, subscribe: true }, (r) => {
+        const info = r.sourceInfo as { programInfo?: Array<{ numSubtitleTracks?: number; subtitleTrackInfo?: LunaSubtitle[] }> } | undefined;
+        const prog = info && info.programInfo && info.programInfo[0];
+        if (!prog) return;
+        this.subs = prog.numSubtitleTracks && prog.subtitleTrackInfo ? prog.subtitleTrackInfo.slice(0, prog.numSubtitleTracks) : [];
+        this.stopSubscription();
+        this.video.dispatchEvent(new Event(TRACKS_EVENT));
+      });
+    }, 300);
+  }
+
+  private stopSubscription() {
+    if (this.sub && this.sub.cancel) this.sub.cancel();
+    this.sub = null;
+  }
+
+  unload() {
+    if (this.poll) window.clearInterval(this.poll);
+    this.poll = 0;
+    this.stopSubscription();
+    this.mediaId = '';
+    this.subs = [];
+    this.subSel = -1;
+    super.unload();
+  }
+
+  textTracks(): TrackOption[] {
+    const own = super.textTracks();
+    if (own.length || !this.subs.length) return own;
+    return this.subs.map((t, i) => {
+      const lang = t.language && t.language !== '(null)' ? t.language : '';
+      return { id: i, label: trackLabel(t.title || t.name, lang, i) };
+    });
+  }
+  currentText() {
+    return super.textTracks().length ? super.currentText() : this.subSel;
+  }
+  setText(id: number) {
+    if (super.textTracks().length || !this.mediaId) {
+      super.setText(id);
+      return;
+    }
+    this.subSel = id;
+    const mediaId = this.mediaId;
+    media('setSubtitleEnable', { mediaId, enable: id >= 0 });
+    if (id >= 0) window.setTimeout(() => media('selectTrack', { mediaId, type: 'text', index: id }), 300);
   }
 
   protected setSource(url: string, opts: AdapterLoadOptions) {

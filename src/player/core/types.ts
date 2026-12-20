@@ -128,3 +128,6 @@ export interface PlaybackAdapter {
   stats(): Partial<StreamStats>;
   destroy(): void;
 }
+
+/** Fired on the <video> by an adapter whose track list changed outside the element's own events. */
+export const TRACKS_EVENT = 'ptv-tracks';

@@ -1,7 +1,7 @@
 import type {
   BufferProfile, Capabilities, ErrorKind, PlaybackAdapter, PlaybackSource, PlayerError, PlayerSnapshot, StreamStats,
 } from './types';
-import { NO_CAPABILITIES } from './types';
+import { NO_CAPABILITIES, TRACKS_EVENT } from './types';
 import { detectCapabilities } from './capabilities';
 
 // The playback engine. It owns one <video> element through a PlaybackAdapter and
@@ -486,11 +486,13 @@ export class PlayerController {
       this.retry();
     };
     for (const k in on) v.addEventListener(k, on[k]);
+    v.addEventListener(TRACKS_EVENT, onTracks);
     const tt = v.textTracks;
     if (tt && tt.addEventListener) tt.addEventListener('addtrack', onTracks);
     window.addEventListener('online', onOnline);
     return () => {
       for (const k in on) v.removeEventListener(k, on[k]);
+      v.removeEventListener(TRACKS_EVENT, onTracks);
       if (tt && tt.removeEventListener) tt.removeEventListener('addtrack', onTracks);
       window.removeEventListener('online', onOnline);
     };
