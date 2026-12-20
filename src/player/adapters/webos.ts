@@ -2,7 +2,8 @@ import type { AdapterLoadOptions, TrackOption } from '../core/types';
 import { TRACKS_EVENT } from '../core/types';
 import { NativeAdapter } from './native';
 import { trackLabel } from './labels';
-import { viaKnownIp } from '../../lib/net';
+import { fileHead, viaKnownIp } from '../../lib/net';
+import { mkvTracks, type MkvTrack } from '../../lib/mkv';
 
 
 interface LunaSubtitle { language?: string; title?: string; name?: string }
@@ -46,9 +47,13 @@ export class WebOSAdapter extends NativeAdapter {
   private subSel = -1;
   private poll = 0;
   private sub: Bridge | null = null;
+  private url = '';
+  /** Subtitle tracks as the file header names them (MKV), in the same order as the TV's list. */
+  private named: MkvTrack[] = [];
 
   async load(url: string, opts: AdapterLoadOptions, onFatal: Parameters<NativeAdapter['load']>[2]) {
     this.isHls = /\.m3u8(\?|$)/i.test(url);
+    this.url = url;
     await super.load(viaKnownIp(url), opts, onFatal);
     this.watchMedia();
   }
@@ -72,6 +77,17 @@ export class WebOSAdapter extends NativeAdapter {
         this.subs = prog.numSubtitleTracks && prog.subtitleTrackInfo ? prog.subtitleTrackInfo.slice(0, prog.numSubtitleTracks) : [];
         this.stopSubscription();
         this.video.dispatchEvent(new Event(TRACKS_EVENT));
+        // The TV gives no languages: read them from the file's header (one small request).
+        if (this.subs.length && !this.isHls) {
+          const url = this.url;
+          void fileHead(url).then((b) => {
+            if (!b || url !== this.url) return;
+            const named = mkvTracks(b).filter((t) => t.type === 'subtitle');
+            if (!named.length) return;
+            this.named = named;
+            this.video.dispatchEvent(new Event(TRACKS_EVENT));
+          });
+        }
       });
     }, 300);
   }
@@ -87,6 +103,7 @@ export class WebOSAdapter extends NativeAdapter {
     this.stopSubscription();
     this.mediaId = '';
     this.subs = [];
+    this.named = [];
     this.subSel = -1;
     super.unload();
   }
@@ -95,8 +112,10 @@ export class WebOSAdapter extends NativeAdapter {
     const own = super.textTracks();
     if (own.length || !this.subs.length) return own;
     return this.subs.map((t, i) => {
-      const lang = t.language && t.language !== '(null)' ? t.language : '';
-      return { id: i, label: trackLabel(t.title || t.name, lang, i) };
+      const n = this.named.length === this.subs.length ? this.named[i] : undefined;
+      const lang = n && n.language ? n.language : t.language && t.language !== '(null)' ? t.language : '';
+      const label = trackLabel(n && n.name ? n.name : t.title || t.name, lang, i);
+      return { id: i, label: n && n.forced ? label + ' (zorunlu)' : label };
     });
   }
   currentText() {

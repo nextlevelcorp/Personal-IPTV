@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Card } from '../components/Card';
 import { flushSync } from 'react-dom';
 import type { Account } from '../lib/storage';
 import type { Catalog, Category, SeriesItem, VodItem } from '../lib/types';
@@ -232,10 +233,9 @@ export function CatalogBrowser({ kind, source, account, paused, onOpen }: Props)
             </header>
             <div className="poster-grid" ref={grid}>
               {items.slice(0, limit).map((i, idx) => (
-                <button
+                <Card
                   key={i.id}
                   className="poster-card"
-                  data-nav
                   data-item-id={i.id}
                   onClick={() => open(i)}
                   onKeyDown={(e) => {
@@ -252,7 +252,7 @@ export function CatalogBrowser({ kind, source, account, paused, onOpen }: Props)
                   <span className="poster-meta">
                     {[i.year, i.rating ? '★ ' + i.rating.toFixed(1) : ''].filter(Boolean).join('   ')}
                   </span>
-                </button>
+                </Card>
               ))}
               <div ref={sentinel} aria-hidden style={{ height: 1 }} />
             </div>

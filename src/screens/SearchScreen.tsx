@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Card } from '../components/Card';
 import type { Catalog, Channel, LiveLibrary, SeriesItem, VodItem } from '../lib/types';
 import type { VodSource } from '../lib/source';
 import { lockedIds, useParental } from '../lib/parental';
@@ -125,11 +126,11 @@ export function SearchScreen({ library, source, onPlayChannel, onOpen }: Props) 
           <h2>Filmler</h2>
           <div className="poster-grid static">
             {films.map((i) => (
-              <button key={i.id} className="poster-card" data-nav onClick={() => onOpen('movie', i)}>
+              <Card key={i.id} className="poster-card" onClick={() => onOpen('movie', i)}>
                 <Poster src={i.poster} title={i.name} />
                 <span className="poster-title">{i.name}</span>
                 <span className="poster-meta">{i.year || ''}</span>
-              </button>
+              </Card>
             ))}
           </div>
         </section>
@@ -140,11 +141,11 @@ export function SearchScreen({ library, source, onPlayChannel, onOpen }: Props) 
           <h2>Diziler</h2>
           <div className="poster-grid static">
             {shows.map((i) => (
-              <button key={i.id} className="poster-card" data-nav onClick={() => onOpen('series', i)}>
+              <Card key={i.id} className="poster-card" onClick={() => onOpen('series', i)}>
                 <Poster src={i.poster} title={i.name} />
                 <span className="poster-title">{i.name}</span>
                 <span className="poster-meta">{i.year || ''}</span>
-              </button>
+              </Card>
             ))}
           </div>
         </section>

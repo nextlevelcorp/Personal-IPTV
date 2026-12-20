@@ -451,6 +451,54 @@ function diagOnce(target, cb) {
   req.end();
 }
 
+// The first bytes of a film or episode file (Xtream /movie/ or /series/ path), for the track
+// names in its header. One request, at most HEAD_BYTES, redirects followed (CDNs).
+var HEAD_BYTES = 1024 * 1024;
+var MEDIA_PATH = /^\/(?:[^\/]+\/)?(movie|series)\//i;
+function headOnce(target, hops, cb) {
+  var u;
+  try { u = urlLib.parse(target); } catch (e) { u = null; }
+  if (!u || !u.hostname || (u.protocol !== 'http:' && u.protocol !== 'https:')) return cb(null);
+  if (hops === 0 && !MEDIA_PATH.test(u.pathname || '')) return cb(null);
+  var lib = u.protocol === 'https:' ? https : http;
+  var finished = false;
+  function finish(buf) { if (!finished) { finished = true; cb(buf); } }
+  var req;
+  try {
+    req = lib.request({
+      hostname: dnsCache[u.hostname] || u.hostname,
+      servername: u.hostname,
+      port: u.port || (u.protocol === 'https:' ? 443 : 80),
+      path: u.path || '/',
+      method: 'GET',
+      agent: false,
+      headers: { 'Host': u.host, 'User-Agent': USER_AGENTS[uaIndex], 'Range': 'bytes=0-' + (HEAD_BYTES - 1), 'Connection': 'close' }
+    }, function (res) {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops < MAX_REDIRECTS) {
+        res.resume();
+        var next;
+        try { next = urlLib.resolve(target, res.headers.location); } catch (e) { return finish(null); }
+        finished = true;
+        return headOnce(next, hops + 1, cb);
+      }
+      if (res.statusCode >= 300) { res.resume(); return finish(null); }
+      var chunks = [];
+      var size = 0;
+      res.on('data', function (c) {
+        if (finished) return;
+        chunks.push(c);
+        size += c.length;
+        if (size >= HEAD_BYTES) { finish(Buffer.concat(chunks, size).slice(0, HEAD_BYTES)); req.abort(); }
+      });
+      res.on('end', function () { finish(Buffer.concat(chunks, size)); });
+      res.on('error', function () { finish(size ? Buffer.concat(chunks, size) : null); });
+    });
+  } catch (e) { return cb(null); }
+  req.setTimeout(15000, function () { req.abort(); finish(null); });
+  req.on('error', function () { finish(null); });
+  req.end();
+}
+
 function handle(req, res) {
   var u = urlLib.parse(req.url, true);
   var cors = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
@@ -464,6 +512,12 @@ function handle(req, res) {
     return diagOnce(String(u.query.url || ''), function (report) {
       res.writeHead(200, extend({}, cors, { 'Content-Type': 'application/json' }));
       res.end(JSON.stringify(report));
+    });
+  }
+  if (u.pathname === '/head' && u.query.t === token && req.method === 'GET') {
+    return headOnce(String(u.query.url || ''), 0, function (buf) {
+      res.writeHead(buf ? 200 : 404, extend({}, cors, { 'Content-Type': 'application/octet-stream' }));
+      res.end(buf || undefined);
     });
   }
   if (u.pathname !== '/fetch' || u.query.t !== token || req.method !== 'GET') {

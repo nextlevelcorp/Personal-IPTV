@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Card } from '../components/Card';
 import type { Account } from '../lib/storage';
 import type { Channel, LiveLibrary, SeriesItem, VodItem } from '../lib/types';
 import type { VodSource } from '../lib/source';
@@ -115,11 +116,11 @@ export function HomeScreen({ library, source, account, paused, onPlayChannel, on
       {resume.length > 0 && (
         <Shelf title="İzlemeye devam et">
           {resume.map((p) => (
-            <button key={p.key} className="shelf-card resume-card" data-nav onClick={() => onResume(p)}>
+            <Card key={p.key} className="shelf-card resume-card" onClick={() => onResume(p)}>
               <Poster src={p.item.poster} title={p.item.title} progress={p.dur ? p.pos / p.dur : undefined} />
               <span className="poster-title">{p.item.title}</span>
               <span className="poster-meta">{p.item.subtitle || remaining(p)}</span>
-            </button>
+            </Card>
           ))}
         </Shelf>
       )}
@@ -176,19 +177,19 @@ function Shelf({ title, more, children }: { title: string; more?: () => void; ch
 
 function ChannelTile({ channel, onPlay }: { channel: Channel; onPlay: (c: Channel) => void }) {
   return (
-    <button className="shelf-card channel-tile" data-nav onClick={() => onPlay(channel)}>
+    <Card className="shelf-card channel-tile" onClick={() => onPlay(channel)}>
       <ChannelLogo src={channel.logo} name={channel.name} />
       <span className="tile-name">{channel.name}</span>
-    </button>
+    </Card>
   );
 }
 
 function PosterTile({ item, onOpen }: { item: VodItem | SeriesItem; onOpen: () => void }) {
   return (
-    <button className="shelf-card" data-nav onClick={onOpen}>
+    <Card className="shelf-card" onClick={onOpen}>
       <Poster src={item.poster} title={item.name} />
       <span className="poster-title">{item.name}</span>
       <span className="poster-meta">{[item.year, item.rating ? '★ ' + item.rating.toFixed(1) : ''].filter(Boolean).join('   ')}</span>
-    </button>
+    </Card>
   );
 }

@@ -378,3 +378,16 @@ export async function diagnose(url: string, secrets: string[]): Promise<string> 
   }
   return hide(lines.join('\n'));
 }
+
+/** TV only: the first part (≤1 MB) of a film/episode file, for the track names in its header. */
+export async function fileHead(url: string): Promise<Uint8Array | null> {
+  if (!(isWebOS && window.PalmServiceBridge)) return null;
+  try {
+    const h = await tvHelper();
+    const res = await fetch(`http://127.0.0.1:${h.port}/head?t=${h.token}&url=${encodeURIComponent(url)}`, { credentials: 'omit', cache: 'no-store' });
+    if (!res.ok) return null;
+    return new Uint8Array(await res.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
