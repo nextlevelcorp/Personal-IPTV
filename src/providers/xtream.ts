@@ -41,9 +41,17 @@ export function credsFromM3uUrl(url: string): XtreamCreds | null {
   return null;
 }
 
-function api(c: XtreamCreds, params: Record<string, string> = {}): string {
-  const q = new URLSearchParams({ username: c.username, password: c.password, ...params });
-  return `${c.server}/player_api.php?${q.toString()}`;
+/** username=..&password=.. by hand: the TV's web engine (Chromium 53) does not accept an
+ *  object passed to the URLSearchParams constructor (Chrome 61+) and turned the whole query into
+ *  "%5Bobject+Object%5D=", so the panel never saw the account and answered empty. */
+export function queryString(params: Record<string, string>): string {
+  return Object.keys(params)
+    .map((k) => encodeURIComponent(k) + '=' + encodeURIComponent(params[k]))
+    .join('&');
+}
+
+export function api(c: XtreamCreds, params: Record<string, string> = {}): string {
+  return `${c.server}/player_api.php?${queryString({ username: c.username, password: c.password, ...params })}`;
 }
 
 interface XUserInfo {
