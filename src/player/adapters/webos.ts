@@ -55,19 +55,25 @@ export class WebOSAdapter extends NativeAdapter {
     this.isHls = /\.m3u8(\?|$)/i.test(url);
     this.url = url;
     await super.load(viaKnownIp(url), opts, onFatal);
+    this.video.addEventListener('seeked', this.onSeeked);
     this.watchMedia();
   }
 
   /** Wait for the pipeline's media id, then ask the media server once for the track list. */
+  private lastMediaId = '';
   private watchMedia() {
     let tries = 0;
+    // The same <video> plays the next film: wait for the new id, not the previous film's.
+    const prev = this.lastMediaId;
     this.poll = window.setInterval(() => {
       const id = (this.video as HTMLVideoElement & { mediaId?: string }).mediaId;
-      if (!id && ++tries < 60) return;
+      ++tries;
+      if ((!id || (id === prev && tries < 15)) && tries < 60) return;
       window.clearInterval(this.poll);
       this.poll = 0;
       if (!id) return;
       this.mediaId = id;
+      this.lastMediaId = id;
       // Subtitles start off, as everywhere else in the app.
       media('setSubtitleEnable', { mediaId: id, enable: false });
       this.sub = media('subscribe', { mediaId: id, subscribe: true }, (r) => {
@@ -92,12 +98,24 @@ export class WebOSAdapter extends NativeAdapter {
     }, 300);
   }
 
+  // The TV turns embedded subtitles off again after a seek: switch the chosen one back on.
+  private onSeeked = () => {
+    if (this.subSel >= 0 && this.mediaId && !super.textTracks().length) this.applySubtitle(this.subSel);
+  };
+
+  private applySubtitle(id: number) {
+    const mediaId = this.mediaId;
+    media('setSubtitleEnable', { mediaId, enable: id >= 0 });
+    if (id >= 0) window.setTimeout(() => media('selectTrack', { mediaId, type: 'text', index: id }), 300);
+  }
+
   private stopSubscription() {
     if (this.sub && this.sub.cancel) this.sub.cancel();
     this.sub = null;
   }
 
   unload() {
+    this.video.removeEventListener('seeked', this.onSeeked);
     if (this.poll) window.clearInterval(this.poll);
     this.poll = 0;
     this.stopSubscription();
@@ -127,9 +145,7 @@ export class WebOSAdapter extends NativeAdapter {
       return;
     }
     this.subSel = id;
-    const mediaId = this.mediaId;
-    media('setSubtitleEnable', { mediaId, enable: id >= 0 });
-    if (id >= 0) window.setTimeout(() => media('selectTrack', { mediaId, type: 'text', index: id }), 300);
+    this.applySubtitle(id);
   }
 
   protected setSource(url: string, opts: AdapterLoadOptions) {

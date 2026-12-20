@@ -11,7 +11,6 @@ import { NavBar, type Section } from './components/SectionTabs';
 import { getPrefs } from './lib/prefs';
 import { pushRecentChannel } from './lib/library';
 import { useBack } from './lib/useBack';
-import { useNow } from './player/ui/hooks';
 import type { Progress } from './lib/progress';
 import { canRememberCredentials, clearAccount, loadAccount, saveAccount, saveLastChannel, type Account } from './lib/storage';
 import { DEMO_ONLY, GATEWAY } from './lib/build';
@@ -79,7 +78,6 @@ export function App() {
   const [detail, setDetail] = useState<Detail>(null);
   const [notice, setNotice] = useState('');
   const [video, setVideo] = useState<VideoCheck | null>(null);
-  const now = useNow(15000, !player);
 
   const connect = useCallback(async (given: Account, remember: boolean) => {
     setState({ phase: 'loading' });
@@ -268,8 +266,7 @@ export function App() {
   return (
     <>
       <div className="app-shell" style={{ display: covered || detail ? 'none' : undefined }}>
-        <NavBar value={section} onChange={setSection}
-          clock={new Date(now).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} />
+        <NavBar value={section} onChange={setSection} clock={!player} />
         <main className={'app-main section-' + section}>
           {video && video !== 'ok' && video !== 'unknown' && section === 'home' && (
             <p className="note gateway-note" role="status">{VIDEO_CHECK_TEXT[video]}. Kanal ve film listeleri çalışır; çözüm için rehberdeki "Video açılmıyorsa" bölümüne bak.</p>

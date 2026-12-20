@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useBack } from '../lib/useBack';
 import { focusFirst } from '../lib/spatialNav';
-import { unlock } from '../lib/parental';
+import { pinFailMessage, unlock } from '../lib/parental';
 
 // 4-digit PIN entry: on-screen keypad (touch, remote) and the remote's number keys.
 
@@ -99,7 +99,7 @@ export function useUnlock() {
       title="Ebeveyn kilidi"
       hint="Bu kategori kilitli. Açmak için PIN'i gir."
       onSubmit={(p) => {
-        if (!unlock(p)) return 'PIN yanlış, tekrar dene';
+        if (!unlock(p)) return pinFailMessage();
         const f = pending.then;
         setPending(null);
         f();
