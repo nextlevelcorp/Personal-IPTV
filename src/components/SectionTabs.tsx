@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react';
+import { useNow } from '../player/ui/hooks';
 // Main navigation. TV / desktop: a top bar. iPhone: an Apple-style tab bar at the bottom.
 
 export type Section = 'home' | 'live' | 'movies' | 'series' | 'search' | 'settings';
@@ -24,7 +25,13 @@ export const SECTION_LABELS: Record<Section, string> = {
 
 const ORDER: Section[] = ['home', 'live', 'movies', 'series', 'search', 'settings'];
 
-export function NavBar({ value, onChange, clock }: { value: Section; onChange: (s: Section) => void; clock?: string }) {
+// The clock ticks here only: a tick in the app root would redraw every screen.
+function Clock({ running }: { running: boolean }) {
+  const now = useNow(15000, running);
+  return <span className="navbar-clock">{new Date(now).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}</span>;
+}
+
+export function NavBar({ value, onChange, clock }: { value: Section; onChange: (s: Section) => void; clock?: boolean }) {
   return (
     <nav className="navbar" aria-label="Ana menü">
       <span className="navbar-brand"><img src="./largeIcon.png" alt="" width={26} height={26} />Personal TV</span>
@@ -45,7 +52,7 @@ export function NavBar({ value, onChange, clock }: { value: Section; onChange: (
           </button>
         ))}
       </div>
-      {clock && <span className="navbar-clock">{clock}</span>}
+      <Clock running={!!clock} />
     </nav>
   );
 }

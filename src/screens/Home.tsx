@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { useNearScreen } from '../lib/lazy';
 import type { Account } from '../lib/storage';
 import { loadLastChannel } from '../lib/storage';
 import type { Category, Channel, LiveLibrary } from '../lib/types';
@@ -241,12 +242,14 @@ const ChannelRow = memo(function ChannelRow({
 
 export function ChannelLogo({ src, name }: { src?: string; name: string }) {
   const [failed, setFailed] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  const near = useNearScreen(box, !!src && !failed);
   if (!src || failed) {
     return <span className="logo logo-fallback" aria-hidden>{name.replace(/[^0-9A-Za-z\u00c0-\u024f\u0370-\u04ff\u0600-\u06ff]/g, '').slice(0, 2).toUpperCase()}</span>;
   }
   return (
-    <span className="logo">
-      <img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+    <span className="logo" ref={box}>
+      {near && <img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} />}
     </span>
   );
 }

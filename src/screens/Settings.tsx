@@ -5,7 +5,7 @@ import type { AccountInfo } from '../lib/types';
 import { isWebOS } from '../lib/platform';
 import { maskHost, maskName } from '../lib/url';
 import { setPrefs, usePrefs, type Prefs } from '../lib/prefs';
-import { checkPin, lock, removePin, setPin, unlock, useParental } from '../lib/parental';
+import { checkPin, lock, pinFailMessage, removePin, setPin, unlock, useParental } from '../lib/parental';
 import { clearFavourites, clearRecent, useLibrary } from '../lib/library';
 import { clearAllProgress, continueWatching } from '../lib/progress';
 import { PinDialog } from '../components/PinDialog';
@@ -162,7 +162,7 @@ export function Settings({ account, info, onLogout }: Props) {
         <PinDialog
           title={pinFlow === 'remove' ? 'Kilidi kaldırmak için PIN' : 'Kilidi açmak için PIN'}
           onSubmit={(p) => {
-            if (!checkPin(p)) return 'PIN yanlış';
+            if (!checkPin(p)) return pinFailMessage();
             if (pinFlow === 'remove') removePin();
             else unlock(p);
             setPinFlow(null);

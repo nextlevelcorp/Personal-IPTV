@@ -59,13 +59,55 @@ export function setPin(pin: string) {
 
 export function removePin() {
   localStorage.removeItem(KEY);
+  saveFail({ n: 0, until: 0 });
   unlocked = false;
   emit();
 }
 
+// A 4-digit PIN has only 10,000 values: after 5 wrong tries, wait (1 min, then longer).
+// Kept in storage so closing and reopening the app does not reset it.
+const KEY_FAIL = 'ptv.parental.fail';
+function failState(): { n: number; until: number } {
+  try {
+    const f = JSON.parse(localStorage.getItem(KEY_FAIL) || 'null');
+    return f && typeof f.n === 'number' ? f : { n: 0, until: 0 };
+  } catch {
+    return { n: 0, until: 0 };
+  }
+}
+function saveFail(f: { n: number; until: number }) {
+  try {
+    if (f.n) localStorage.setItem(KEY_FAIL, JSON.stringify(f));
+    else localStorage.removeItem(KEY_FAIL);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Seconds until the PIN may be tried again (0 = now). */
+export function pinWaitSeconds(now = Date.now()): number {
+  return Math.max(0, Math.ceil((failState().until - now) / 1000));
+}
+
+/** The message to show for a wrong or blocked try. */
+export function pinFailMessage(): string {
+  const s = pinWaitSeconds();
+  return s ? `Çok fazla yanlış deneme. ${s} saniye sonra tekrar dene.` : 'PIN yanlış, tekrar dene';
+}
+
 export function checkPin(pin: string): boolean {
   const s = read();
-  return !!s && hash(pin, s.salt) === s.hash;
+  if (!s || pinWaitSeconds() > 0) return false;
+  if (hash(pin, s.salt) === s.hash) {
+    saveFail({ n: 0, until: 0 });
+    return true;
+  }
+  const f = failState();
+  const n = f.n + 1;
+  // 5th wrong try: 1 minute; each further one doubles it, up to 1 hour.
+  const wait = n >= 5 ? Math.min(3600, 60 * Math.pow(2, n - 5)) * 1000 : 0;
+  saveFail({ n, until: wait ? Date.now() + wait : 0 });
+  return false;
 }
 
 /** Unlock for this app session (until restart or lock()). */
