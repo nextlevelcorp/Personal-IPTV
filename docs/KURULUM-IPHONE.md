@@ -54,7 +54,7 @@ uygulama güncellemeleri kendiliğinden gelir.
 
    | Variable name | Value |
    | --- | --- |
-   | `XTREAM_SERVER` | TV'de girdiğin sunucu adresi, `http://` ile birlikte |
+   | `XTREAM_SERVER` | Sağlayıcının gerçek adresi, `http://` ve port ile birlikte (ör. `http://ornek.com:8080`). TV'de kısa link (tinyurl vb.) kullanıyorsan onu değil, kısa linki açınca tarayıcıda görünen adresi yaz. |
    | `XTREAM_USER` | IPTV kullanıcı adın |
    | `XTREAM_PASS` | IPTV şifren |
    | `ACCESS_PASSWORD` | iPhone'da gireceğin yeni bir şifre. En az 12 karakter olsun, başka yerde kullanma. Örneğin dört rastgele kelime: `deniz-lamba-kirpi-yedi` |
@@ -85,6 +85,13 @@ Ayarlar'daki Video satırında şunlardan biri yazıyorsa:
 
 İkisi de olmuyorsa video için sana ait küçük bir sunucu gerekir (aylık ~5 €). Bu durumda
 haber ver, o kurulumu ayrıca hazırlarım. TV uygulaması bundan etkilenmez, orada her şey çalışır.
+
+## iPhone'un sınırları
+
+- iPhone Safari **MKV** ve **AVI** dosyalarını oynatamaz. Sağlayıcıdaki bir film ya da dizi
+  bölümü bu biçimdeyse iPhone'da "Bu dosya biçimi (MKV) bu cihazda oynatılamıyor" uyarısı çıkar; aynı içerik TV'de
+  açılır. Canlı kanallar ve MP4 filmler iPhone'da da açılır.
+- Sağlayıcı tek bağlantıya izin veriyorsa TV'de izlerken iPhone'da aynı anda izleyemezsin.
 
 ## Güvenlik notları
 
