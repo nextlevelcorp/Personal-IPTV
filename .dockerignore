@@ -1,0 +1,9 @@
+node_modules
+dist
+dist-tv
+dist-gateway
+tests/screenshots
+tests/fixtures
+.git
+.env
+*.ipk

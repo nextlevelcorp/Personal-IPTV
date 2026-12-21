@@ -82,6 +82,15 @@ export function startMock(port = 8089) {
     const u = new URL(req.url, 'http://x');
     res.setHeader('Access-Control-Allow-Origin', '*');
     if (/^\/(movie|series)\/test\/secret\/\d+\.webm$/.test(u.pathname)) return sendVideo(req, res);
+    // Live HLS like real panels: the panel redirects to a stream server with a token, the playlist has relative segments.
+    const live = /^\/live\/test\/secret\/(\d+)\.m3u8$/.exec(u.pathname);
+    if (live) { res.writeHead(302, { Location: `/hls/${live[1]}/index.m3u8?token=secret-token` }); return res.end(); }
+    if (/^\/hls\/\d+\/index\.m3u8$/.test(u.pathname)) {
+      if (u.searchParams.get('token') !== 'secret-token') { res.writeHead(403); return res.end(); }
+      res.setHeader('Content-Type', 'application/vnd.apple.mpegurl');
+      return res.end('#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXT-X-KEY:METHOD=AES-128,URI="key.bin?token=secret-token"\n#EXTINF:4.0,\nseg1.ts?token=secret-token\n#EXTINF:4.0,\n/hls/abs/seg2.ts\n');
+    }
+    if (/^\/hls\/.+\.(ts|bin)$/.test(u.pathname)) { res.setHeader('Content-Type', 'video/mp2t'); return res.end('SEGMENT:' + u.pathname); }
     // Catch-up: like many panels, only the MPEG-TS form exists (HLS gives 404); the body is the test webm.
     if (/^\/timeshift\/test\/secret\/\d+\/\d{4}-\d\d-\d\d:\d\d-\d\d\/\d+\.ts$/.test(u.pathname)) return sendVideo(req, res);
     // "m3uonly" account: like some panels, the API answers empty and only get.php works.

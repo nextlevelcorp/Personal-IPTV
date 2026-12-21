@@ -17,6 +17,8 @@
 //   ACCESS_PASSWORD  the password you will type on the iPhone (long, not used anywhere else)
 // Optional:
 //   XTREAM_HTTPS     https address for video if the provider gives one different from server_info
+//   MEDIA_PROXY=1    ONLY on your own server (server/, docs/KURULUM-IPHONE-SUNUCU.md): video is carried
+//                    by this code too, for providers without https. Never set it on Cloudflare.
 
 const COOKIE = 'ptv_s';
 const SESSION_DAYS = 30;
@@ -47,6 +49,10 @@ async function route(request, env, url) {
 
   if (p === '/x/player_api.php' && request.method === 'GET') return playerApi(env, url);
   if (p === '/x/status') return status(env);
+  if (mediaProxy(env)) {
+    if (p === '/x/probe') return json({ ok: true });
+    if (p === '/x/seg' && request.method === 'GET') return segment(request, env, url);
+  }
   if (p === '/x/probe') {
     const base = await httpsBase(env);
     if (!base) return json({ https: false }, 404);
@@ -54,6 +60,9 @@ async function route(request, env, url) {
   }
   if (p === '/x/img') return image(url);
   const m = MEDIA.exec(p);
+  if (m && request.method === 'GET' && mediaProxy(env)) {
+    return relayMedia(request, env, `${server(env)}/${m[1]}/${q(env.XTREAM_USER)}/${q(env.XTREAM_PASS)}/${m[2]}${url.search}`);
+  }
   if (m && request.method === 'GET') {
     const base = await httpsBase(env);
     if (!base) return json({ error: 'Sağlayıcı video için https sunmuyor' }, 409);
@@ -174,6 +183,7 @@ async function httpsBase(env) {
 }
 
 async function status(env) {
+  if (mediaProxy(env)) return json({ https: true, relay: true });
   const base = await httpsBase(env);
   return json({ https: !!base });
 }
@@ -189,6 +199,94 @@ async function image(url) {
   return new Response(res.body, {
     headers: { 'Content-Type': type, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' },
   });
+}
+
+// ---------------------------------------------------------------- media (own server only)
+//
+// With MEDIA_PROXY=1 the phone gets video from this server over https. Playlists (.m3u8)
+// are rewritten so every segment also comes through here as /x/seg?t=<token>. The token
+// is the upstream address encrypted with a key made from the secrets: the phone can not
+// read it (it holds the provider password) and can not make one for another address, so
+// this is not an open proxy.
+
+const mediaProxy = (env) => env.MEDIA_PROXY === '1';
+const PASS_HEADERS = ['content-type', 'content-length', 'content-range', 'accept-ranges', 'last-modified', 'etag'];
+
+async function aesKey(env) {
+  const raw = await crypto.subtle.digest('SHA-256', enc.encode('ptv-seg:' + env.ACCESS_PASSWORD + ':' + env.XTREAM_PASS));
+  return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+}
+
+const b64u = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+
+async function sealUrl(key, target) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(target)));
+  const out = new Uint8Array(iv.length + ct.length);
+  out.set(iv);
+  out.set(ct, iv.length);
+  return b64u(out);
+}
+
+async function openUrl(env, token) {
+  try {
+    const b = unb64u(token);
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, await aesKey(env), b.slice(12));
+    const target = new TextDecoder().decode(pt);
+    return /^https?:\/\//i.test(target) ? target : null;
+  } catch {
+    return null;
+  }
+}
+
+async function segment(request, env, url) {
+  const target = await openUrl(env, url.searchParams.get('t') || '');
+  if (!target) return json({ error: 'Geçersiz adres' }, 403);
+  return relayMedia(request, env, target);
+}
+
+const isPlaylist = (u, type) => /mpegurl/i.test(type) || /\.m3u8?(\?|$)/i.test(u);
+
+async function relayMedia(request, env, target) {
+  const headers = { 'User-Agent': 'Mozilla/5.0' };
+  const range = request.headers.get('Range');
+  if (range) headers.Range = range;
+  const res = await fetch(target, { headers, redirect: 'follow' });
+  const type = res.headers.get('Content-Type') || '';
+  if (res.ok && isPlaylist(res.url || target, type)) {
+    const text = await res.text();
+    if (text.trimStart().startsWith('#EXTM3U')) {
+      return new Response(await rewritePlaylist(env, text, res.url || target), {
+        status: 200,
+        headers: { 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-store' },
+      });
+    }
+    return new Response(text, { status: res.status, headers: { 'Content-Type': type || 'application/octet-stream', 'Cache-Control': 'no-store' } });
+  }
+  const out = new Headers({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+  for (const h of PASS_HEADERS) {
+    const v = res.headers.get(h);
+    if (v) out.set(h, v);
+  }
+  return new Response(res.body, { status: res.status, headers: out });
+}
+
+/** Points every address in a playlist (segments, sub-playlists, keys) at /x/seg. */
+async function rewritePlaylist(env, text, base) {
+  const key = await aesKey(env);
+  const wrap = async (ref) => '/x/seg?t=' + (await sealUrl(key, new URL(ref, base).toString()));
+  const lines = text.split(/\r?\n/);
+  const out = [];
+  for (const line of lines) {
+    const t = line.trim();
+    if (!t) out.push(line);
+    else if (t.startsWith('#')) {
+      const m = /URI="([^"]+)"/.exec(t);
+      out.push(m ? t.replace(m[0], 'URI="' + (await wrap(m[1])) + '"') : t);
+    } else out.push(await wrap(t));
+  }
+  return out.join('\n');
 }
 
 // ---------------------------------------------------------------- helpers
