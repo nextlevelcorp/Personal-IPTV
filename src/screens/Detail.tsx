@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Episode, MovieDetail, Playable, SeriesDetail, SeriesItem, VodItem } from '../lib/types';
 import type { VodSource } from '../lib/source';
-import { continueWatching, fmtTime, getProgress, isFinished, resumeAt } from '../lib/progress';
+import { fmtTime, getProgress, isFinished, lastEpisode, resumeAt } from '../lib/progress';
 import { focusFirst } from '../lib/spatialNav';
 import { useBack } from '../lib/useBack';
 import { Poster } from '../components/Poster';
@@ -134,9 +134,12 @@ export function SeriesDetailView({
 
   // Where to continue: the last touched episode; if finished, the one after it.
   const resumeIndex = useMemo(() => {
-    const last = continueWatching(200).find((p) => p.item.seriesId === item.seriesId);
+    const last = lastEpisode(item.seriesId);
     const keys = queue.map((q) => q.p.key);
-    if (last) return keys.indexOf(last.key);
+    if (last) {
+      const at = keys.indexOf(last.key);
+      return at >= 0 && isFinished(last) && at < keys.length - 1 ? at + 1 : at;
+    }
     // Fall back to the first unfinished episode after a finished one.
     let lastDone = -1;
     keys.forEach((k, i) => isFinished(getProgress(k)) && (lastDone = i));

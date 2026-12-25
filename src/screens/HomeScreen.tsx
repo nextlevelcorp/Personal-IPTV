@@ -3,7 +3,9 @@ import { Card } from '../components/Card';
 import type { Account } from '../lib/storage';
 import type { Channel, LiveLibrary, SeriesItem, VodItem } from '../lib/types';
 import type { VodSource } from '../lib/source';
-import { continueWatching, type Progress } from '../lib/progress';
+import { continueWatching, hideAllFromContinue, hideFromContinue, type Progress } from '../lib/progress';
+import { Keys } from '../lib/platform';
+import { useBack } from '../lib/useBack';
 import { favChannelIds, favItems, recentChannelIds, useLibrary } from '../lib/library';
 import { lockedIds, useParental } from '../lib/parental';
 import { focusFirst } from '../lib/spatialNav';
@@ -36,6 +38,9 @@ export function HomeScreen({ library, source, account, paused, onPlayChannel, on
   const lib = useLibrary();
   const parental = useParental();
   const root = useRef<HTMLDivElement>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const [editing, setEditing] = useState(false);
+  const [confirmAll, setConfirmAll] = useState(false);
   const [tick, setTick] = useState(0);
   const [newest, setNewest] = useState<VodItem[]>([]);
   const [vodLocked, setVodLocked] = useState<Set<string>>(new Set());
@@ -83,6 +88,35 @@ export function HomeScreen({ library, source, account, paused, onPlayChannel, on
     return () => window.clearTimeout(t);
   }, []);
 
+  const stopEditing = () => {
+    setEditing(false);
+    setConfirmAll(false);
+  };
+  useBack(stopEditing, editing && !paused);
+
+  // The focused card disappears with the removal: move to its neighbour.
+  const remove = (p: Progress, index: number) => {
+    hideFromContinue(p.key);
+    setTick((t) => t + 1);
+    if (resume.length <= 1) stopEditing();
+    window.setTimeout(() => {
+      const cards = root.current?.querySelectorAll<HTMLElement>('.resume-card');
+      if (cards && cards.length) cards[Math.min(index, cards.length - 1)].focus();
+      else focusFirst(root.current);
+    }, 0);
+  };
+
+  const removeAll = () => {
+    if (!confirmAll) {
+      setConfirmAll(true);
+      return;
+    }
+    hideAllFromContinue();
+    setTick((t) => t + 1);
+    stopEditing();
+    window.setTimeout(() => focusFirst(root.current), 0);
+  };
+
   const nothingPersonal = !resume.length && !favChannels.length && !recent.length && !favMovies.length && !favSeries.length;
   const now = new Date();
 
@@ -114,12 +148,41 @@ export function HomeScreen({ library, source, account, paused, onPlayChannel, on
       )}
 
       {resume.length > 0 && (
-        <Shelf title="İzlemeye devam et">
-          {resume.map((p) => (
-            <Card key={p.key} className="shelf-card resume-card" onClick={() => onResume(p)}>
+        <Shelf
+          title="İzlemeye devam et"
+          tools={
+            <>
+              <button ref={editButton} className="shelf-tool" data-nav onClick={() => (editing ? stopEditing() : setEditing(true))}>
+                {editing ? 'Bitti' : 'Düzenle'}
+              </button>
+              {editing && (
+                <button className="shelf-tool danger-text" data-nav onClick={removeAll}>
+                  {confirmAll ? 'Emin misin? Hepsini sil' : 'Tümünü sil'}
+                </button>
+              )}
+            </>
+          }
+        >
+          {resume.map((p, index) => (
+            <Card
+              key={p.key}
+              className="shelf-card resume-card"
+              data-nav-default={index === 0 || undefined}
+              aria-label={editing ? `${p.item.title}: listeden sil` : undefined}
+              onClick={() => (editing ? remove(p, index) : onResume(p))}
+              onKeyDown={(e) => {
+                // The buttons sit above the row, too far to the side for the arrow keys to find.
+                if (e.keyCode === Keys.UP && editButton.current) {
+                  e.preventDefault();
+                  editButton.current.focus();
+                }
+              }}
+            >
               <Poster src={p.item.poster} title={p.item.title} progress={p.dur ? p.pos / p.dur : undefined} />
               <span className="poster-title">{p.item.title}</span>
-              <span className="poster-meta">{p.item.subtitle || remaining(p)}</span>
+              <span className={'poster-meta' + (editing ? ' danger-text' : '')}>
+                {editing ? '✕ Listeden sil' : p.item.subtitle || remaining(p)}
+              </span>
             </Card>
           ))}
         </Shelf>
@@ -163,11 +226,12 @@ function remaining(p: Progress) {
   return `${min} dk kaldı`;
 }
 
-function Shelf({ title, more, children }: { title: string; more?: () => void; children: ReactNode }) {
+function Shelf({ title, more, tools, children }: { title: string; more?: () => void; tools?: ReactNode; children: ReactNode }) {
   return (
     <section className="shelf" aria-label={title}>
       <header className="shelf-head">
         <h2>{title}</h2>
+        {tools}
         {more && <button className="link-btn" onClick={more}>Tümü</button>}
       </header>
       <div className="shelf-row">{children}</div>

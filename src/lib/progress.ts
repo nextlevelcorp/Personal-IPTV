@@ -10,6 +10,8 @@ export interface Progress {
   dur: number; // seconds
   at: number; // last update (ms)
   item: Playable;
+  /** Removed from "continue watching" by the user; watching it again brings it back. */
+  hidden?: boolean;
 }
 
 const KEY = 'ptv.progress.v1';
@@ -82,12 +84,45 @@ export function clearProgress(key: string) {
   persist();
 }
 
-/** Started but not finished, newest first. */
-export function continueWatching(limit = 20): Progress[] {
+/** One film, or one series with all its episodes. */
+function showOf(p: Progress) {
+  return p.item.kind === 'episode' && p.item.seriesId != null ? 'series:' + p.item.seriesId : p.key;
+}
+
+/** The episode of a series that was watched last (finished or not). */
+export function lastEpisode(seriesId: number): Progress | undefined {
   return Object.values(all())
-    .filter((p) => !isFinished(p) && p.pos >= 15)
+    .filter((p) => p.item.seriesId === seriesId && p.pos >= 15)
+    .sort((a, b) => b.at - a.at)[0];
+}
+
+/** Started but not finished, newest first. A series shows only the episode watched last. */
+export function continueWatching(limit = 20): Progress[] {
+  const seen: Record<string, boolean> = {};
+  return Object.values(all())
+    .filter((p) => p.pos >= 15)
     .sort((a, b) => b.at - a.at)
+    .filter((p) => {
+      const show = showOf(p);
+      if (seen[show]) return false;
+      seen[show] = true;
+      return !p.hidden && !isFinished(p);
+    })
     .slice(0, limit);
+}
+
+/** Take one film or series off "continue watching". Positions and watched marks stay. */
+export function hideFromContinue(key: string) {
+  const target = all()[key];
+  if (!target) return;
+  const show = showOf(target);
+  for (const p of Object.values(all())) if (showOf(p) === show) p.hidden = true;
+  persist();
+}
+
+export function hideAllFromContinue() {
+  for (const p of Object.values(all())) p.hidden = true;
+  persist();
 }
 
 export function fmtTime(sec: number): string {
