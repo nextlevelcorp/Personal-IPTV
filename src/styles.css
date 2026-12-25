@@ -463,6 +463,8 @@ html:not(.is-tv) :focus-visible { outline: 3px solid var(--accent); outline-offs
 .shelf { margin-top: 1.6rem; }
 .shelf-head { display: flex; align-items: baseline; padding: 0 2.6rem 0.2rem; }
 .link-btn { margin-left: auto; color: var(--accent); font-weight: 600; padding: 0.3rem 0.2rem; }
+.shelf-tool { margin-left: 0.9rem; color: var(--accent); font-weight: 600; padding: 0.3rem 0.8rem; border-radius: 99px; background: var(--elevated); }
+.is-tv .shelf-tool:focus { background: var(--accent); color: #fff; }
 .shelf-row { display: flex; overflow-x: auto; overflow-y: hidden; padding: 0.8rem 2.6rem 1.2rem; scrollbar-width: none; }
 .shelf-row::-webkit-scrollbar { display: none; }
 .shelf-card { flex: none; width: 10rem; margin-right: 1.2rem; display: flex; flex-direction: column; min-width: 0; }

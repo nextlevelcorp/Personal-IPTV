@@ -278,6 +278,26 @@ try {
   await tv.keyboard.press('Escape');
   await tv.waitForSelector('.vod', { state: 'detached' });
 
+  // ---- Remove from continue watching with the remote ----
+  await tv.waitForSelector('.resume-card');
+  const cardCount = await tv.locator(".resume-card").count();
+  await tv.focus('.resume-card >> nth=0');
+  await tv.keyboard.press('ArrowUp');
+  check(await tv.evaluate(() => document.activeElement.textContent === 'Düzenle'), 'arrow up from a card reaches the edit button');
+  await tv.keyboard.press('Enter');
+  await tv.keyboard.press('ArrowDown');
+  await tv.screenshot({ path: shots + 'tv-home-edit.png' });
+  check(await tv.evaluate(() => document.activeElement.classList.contains('resume-card')), 'arrow down returns to the cards');
+  await tv.keyboard.press('Enter');
+  await tv.waitForFunction((n) => document.querySelectorAll(".resume-card").length === n - 1, cardCount);
+  check(!(await tv.$('.vod')), 'in edit mode a card is removed instead of played');
+  if (cardCount > 1) {
+    await tv.click('.shelf-tool >> text=Tümünü sil');
+    await tv.click('.shelf-tool >> text=Hepsini sil');
+  }
+  await tv.waitForSelector('.resume-card', { state: 'detached' });
+  check(true, 'continue watching can be emptied');
+
   // ---- Search ----
   await tv.click('[data-section=search]');
   await tv.fill('.search-box input', 'cocuk');
