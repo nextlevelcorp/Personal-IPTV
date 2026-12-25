@@ -89,6 +89,11 @@ function showOf(p: Progress) {
   return p.item.kind === 'episode' && p.item.seriesId != null ? 'series:' + p.item.seriesId : p.key;
 }
 
+/** An episode that is not the final one of its series. */
+function hasNext(p: Progress) {
+  return p.item.kind === 'episode' && p.item.seriesId != null && !p.item.last;
+}
+
 /** The episode of a series that was watched last (finished or not). */
 export function lastEpisode(seriesId: number): Progress | undefined {
   return Object.values(all())
@@ -96,7 +101,10 @@ export function lastEpisode(seriesId: number): Progress | undefined {
     .sort((a, b) => b.at - a.at)[0];
 }
 
-/** Started but not finished, newest first. A series shows only the episode watched last. */
+/**
+ * Started but not finished, newest first. A series shows only the episode watched last;
+ * if that one is finished it stays, so the next episode is one click away.
+ */
 export function continueWatching(limit = 20): Progress[] {
   const seen: Record<string, boolean> = {};
   return Object.values(all())
@@ -106,7 +114,7 @@ export function continueWatching(limit = 20): Progress[] {
       const show = showOf(p);
       if (seen[show]) return false;
       seen[show] = true;
-      return !p.hidden && !isFinished(p);
+      return !p.hidden && (!isFinished(p) || hasNext(p));
     })
     .slice(0, limit);
 }

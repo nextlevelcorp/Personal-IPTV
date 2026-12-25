@@ -4,14 +4,14 @@ import { Home } from './screens/Home';
 import { PlayerHost, type PlayerRequest } from './player/ui/PlayerHost';
 import { Settings } from './screens/Settings';
 import { CatalogBrowser } from './screens/CatalogBrowser';
-import { MovieDetailView, SeriesDetailView, episodePlayable } from './screens/Detail';
+import { MovieDetailView, SeriesDetailView, episodePlayable, markLast } from './screens/Detail';
 import { HomeScreen } from './screens/HomeScreen';
 import { SearchScreen } from './screens/SearchScreen';
 import { NavBar, type Section } from './components/SectionTabs';
 import { getPrefs } from './lib/prefs';
 import { pushRecentChannel } from './lib/library';
 import { useBack } from './lib/useBack';
-import type { Progress } from './lib/progress';
+import { hideFromContinue, isFinished, type Progress } from './lib/progress';
 import { canRememberCredentials, clearAccount, loadAccount, saveAccount, saveLastChannel, type Account } from './lib/storage';
 import { DEMO_ONLY, GATEWAY } from './lib/build';
 import { checkVideo, gatewayLogout, isGatewayAccount, VIDEO_CHECK_TEXT, type VideoCheck } from './lib/gateway';
@@ -182,10 +182,15 @@ export function App() {
         try {
           const s = { id: 'series:' + item.seriesId, seriesId: item.seriesId, name: item.title, poster: item.poster, categoryId: '' };
           const d = await source.seriesDetail(s);
-          const queue = d.seasons.flatMap((x) => x.episodes.map((e) => episodePlayable(source, s, e)));
+          const queue = markLast(d.seasons.flatMap((x) => x.episodes.map((e) => episodePlayable(source, s, e))));
           const index = queue.findIndex((q) => q.key === item.key);
           if (index >= 0) {
-            setPlayer({ kind: 'vod', queue, index });
+            const next = isFinished(p) ? index + 1 : index;
+            if (next < queue.length) setPlayer({ kind: 'vod', queue, index: next });
+            else {
+              hideFromContinue(p.key);
+              setNotice('Bu dizinin yeni bölümü yok.');
+            }
             return;
           }
         } catch {

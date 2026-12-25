@@ -3,7 +3,7 @@ import { Card } from '../components/Card';
 import type { Account } from '../lib/storage';
 import type { Channel, LiveLibrary, SeriesItem, VodItem } from '../lib/types';
 import type { VodSource } from '../lib/source';
-import { continueWatching, hideAllFromContinue, hideFromContinue, type Progress } from '../lib/progress';
+import { continueWatching, hideAllFromContinue, hideFromContinue, isFinished, type Progress } from '../lib/progress';
 import { Keys } from '../lib/platform';
 import { useBack } from '../lib/useBack';
 import { favChannelIds, favItems, recentChannelIds, useLibrary } from '../lib/library';
@@ -181,7 +181,7 @@ export function HomeScreen({ library, source, account, paused, onPlayChannel, on
               <Poster src={p.item.poster} title={p.item.title} progress={p.dur ? p.pos / p.dur : undefined} />
               <span className="poster-title">{p.item.title}</span>
               <span className={'poster-meta' + (editing ? ' danger-text' : '')}>
-                {editing ? '✕ Listeden sil' : p.item.subtitle || remaining(p)}
+                {editing ? '✕ Listeden sil' : isFinished(p) ? 'Sıradaki bölüm ▶' : p.item.subtitle || remaining(p)}
               </span>
             </Card>
           ))}
