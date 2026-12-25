@@ -26,9 +26,16 @@ describe('continue watching', () => {
     expect(keys()).toEqual(['ep:3', 'movie:1']);
   });
 
-  it('does not fall back to an older episode when the last one is finished', () => {
+  it('keeps a finished episode so the next one can be started', () => {
     watch(ep(1));
     watch(ep(2), 990);
+    expect(keys()).toEqual(['ep:2']);
+  });
+
+  it('drops a finished film and a finished series finale', () => {
+    watch(film, 990);
+    watch(ep(1));
+    watch({ ...ep(2), last: true }, 990);
     expect(keys()).toEqual([]);
   });
 

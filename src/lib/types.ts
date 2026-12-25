@@ -106,6 +106,8 @@ export interface Playable {
   poster?: string;
   /** For episodes: the series it belongs to, so "continue watching" can reopen it. */
   seriesId?: number;
+  /** For episodes: nothing follows this one, so finishing it finishes the series. */
+  last?: boolean;
   /** Enough to rebuild the URL later, so saved history never needs the URL (it holds credentials). */
   ref?: { streamId?: number; episodeId?: string; ext: string };
 }

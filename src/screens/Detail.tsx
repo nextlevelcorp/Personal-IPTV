@@ -38,6 +38,12 @@ export function episodePlayable(source: VodSource, s: SeriesItem, e: Episode): P
   };
 }
 
+/** Marks the final episode, so that finishing it takes the series off "continue watching". */
+export function markLast(queue: Playable[]) {
+  if (queue.length) queue[queue.length - 1].last = true;
+  return queue;
+}
+
 function Shell({ children, onClose, backdrop, ready }: { children: React.ReactNode; onClose: () => void; backdrop?: string; ready: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   useBack(onClose);
@@ -129,7 +135,9 @@ export function SeriesDetailView({
 
   const queue = useMemo(() => {
     if (!d) return [] as { ep: Episode; p: Playable }[];
-    return d.seasons.flatMap((s) => s.episodes.map((ep) => ({ ep, p: episodePlayable(source, item, ep) })));
+    const list = d.seasons.flatMap((s) => s.episodes.map((ep) => ({ ep, p: episodePlayable(source, item, ep) })));
+    markLast(list.map((q) => q.p));
+    return list;
   }, [d, source, item]);
 
   // Where to continue: the last touched episode; if finished, the one after it.
